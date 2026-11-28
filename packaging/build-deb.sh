@@ -1,11 +1,48 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds a clean Ubuntu/Debian .deb package for sbx-command + AE-7 diagnostics/DKMS helpers.
+# Builds a clean Ubuntu/Debian .deb package for either:
+#   --gtk (default): sbx-command (GTK4 UI)
+#   --kde:           sbx-command-kde (Qt 6 / KDE Plasma 6 UI, zero GTK4 runtime deps)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-PKG_NAME="sbx-command"
+VARIANT="${PKG_VARIANT:-gtk}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --kde)
+      VARIANT="kde"
+      shift
+      ;;
+    --gtk)
+      VARIANT="gtk"
+      shift
+      ;;
+    *)
+      echo "[ERROR] Unknown flag: $1 (use --gtk or --kde)" >&2
+      exit 1
+      ;;
+  esac
+done
+
+case "$VARIANT" in
+  gtk)
+    PKG_NAME="sbx-command"
+    CMD_PREFIX="sbx"
+    WP_ETC_FILE="/etc/wireplumber/wireplumber.conf.d/51-ae7.conf"
+    ;;
+  kde)
+    PKG_NAME="sbx-command-kde"
+    CMD_PREFIX="sbx-kde"
+    WP_ETC_FILE="/etc/wireplumber/wireplumber.conf.d/52-ae7-kde.conf"
+    ;;
+  *)
+    echo "[ERROR] Invalid PKG_VARIANT: $VARIANT" >&2
+    exit 1
+    ;;
+esac
+
 PKG_VER="0.1.0"
 PKG_REV="1"
 DISTRO_TAG=""
@@ -21,66 +58,44 @@ ARCH="$(dpkg --print-architecture)"
 OUT_DIR="$REPO_DIR/dist"
 OUT_DEB="$OUT_DIR/${PKG_NAME}_${FULL_VER}_${ARCH}.deb"
 
-echo "[1/5] Building Rust release binary..."
 TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_DIR/app/target}"
 CARGO_ARGS=(--manifest-path "$REPO_DIR/app/Cargo.toml" --release --locked)
 if [[ "${CARGO_NET_OFFLINE:-false}" == "true" ]]; then
   CARGO_ARGS+=(--offline)
-fi
-cargo build "${CARGO_ARGS[@]}"
-
-BIN_SRC="$TARGET_DIR/release/sbx-command"
-if [[ ! -x "$BIN_SRC" ]]; then
-  echo "[ERROR] Missing compiled binary at $BIN_SRC"
-  exit 1
 fi
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 ROOT="$STAGE/pkg"
 
+if [[ "$VARIANT" == "kde" ]]; then
+  echo "[1/5] Building Rust ALSA/FFI core + Qt 6 KDE Plasma 6 binary..."
+  cargo build "${CARGO_ARGS[@]}" --no-default-features --features kde-ffi
+  CORE_LIB="$TARGET_DIR/release/libsbx_core.a"
+  cmake -S "$REPO_DIR/kde" -B "$STAGE/kde-build" \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DSBX_CORE_LIB="$CORE_LIB"
+  cmake --build "$STAGE/kde-build" -j"$(nproc)"
+  BIN_SRC="$STAGE/kde-build/sbx-command-kde"
+else
+  echo "[1/5] Building Rust GTK4 release binary..."
+  cargo build "${CARGO_ARGS[@]}"
+  BIN_SRC="$TARGET_DIR/release/sbx-command"
+fi
+
+if [[ ! -x "$BIN_SRC" ]]; then
+  echo "[ERROR] Missing compiled binary at $BIN_SRC"
+  exit 1
+fi
+
 echo "[2/5] Staging package filesystem..."
-install -d -m 0755 \
-  "$ROOT/DEBIAN" \
-  "$ROOT/usr/bin" \
-  "$ROOT/usr/lib/sbx-command" \
-  "$ROOT/usr/share/applications" \
-  "$ROOT/usr/share/icons/hicolor/scalable/apps" \
-  "$ROOT/usr/share/sbx-command/wireplumber" \
-  "$ROOT/usr/share/sbx-command/modprobe.d" \
-  "$ROOT/usr/share/sbx-command/kernel/patches" \
-  "$ROOT/usr/share/sbx-command/kernel/dkms" \
-  "$ROOT/usr/share/doc/$PKG_NAME" \
-  "$ROOT/etc/wireplumber/wireplumber.conf.d"
+install -d -m 0755 "$ROOT/DEBIAN"
+"$REPO_DIR/packaging/stage-tree.sh" --variant "$VARIANT" --root "$ROOT" --bin "$BIN_SRC"
 
-install -m 0755 "$BIN_SRC" "$ROOT/usr/bin/sbx-command"
-strip --strip-unneeded "$ROOT/usr/bin/sbx-command" || true
-
-install -m 0755 "$REPO_DIR/scripts/diagnose-ae7.sh" "$ROOT/usr/lib/sbx-command/diagnose-ae7.sh"
-install -m 0755 "$REPO_DIR/scripts/fix-sound-now.sh" "$ROOT/usr/lib/sbx-command/fix-sound-now.sh"
-ln -s ../lib/sbx-command/diagnose-ae7.sh "$ROOT/usr/bin/sbx-diagnose"
-ln -s ../lib/sbx-command/fix-sound-now.sh "$ROOT/usr/bin/sbx-fix-sound"
-
-install -m 0644 "$REPO_DIR/packaging/sbx-command.desktop" "$ROOT/usr/share/applications/sbx-command.desktop"
-install -m 0644 "$REPO_DIR/packaging/sbx-command.svg" "$ROOT/usr/share/icons/hicolor/scalable/apps/sbx-command.svg"
-
-install -m 0644 "$REPO_DIR/configs/wireplumber/51-ae7.conf" "$ROOT/usr/share/sbx-command/wireplumber/51-ae7.conf"
-install -m 0644 "$REPO_DIR/configs/wireplumber/51-ae7.conf" "$ROOT/etc/wireplumber/wireplumber.conf.d/51-ae7.conf"
-install -m 0644 "$REPO_DIR/configs/modprobe.d/ae7-hda.conf" "$ROOT/usr/share/sbx-command/modprobe.d/ae7-hda.conf"
-
-install -m 0644 "$REPO_DIR/kernel/patches/0001-ca0132-ae7-sbc-controls.patch" \
-  "$ROOT/usr/share/sbx-command/kernel/patches/0001-ca0132-ae7-sbc-controls.patch"
-install -m 0644 "$REPO_DIR/kernel/dkms/Kbuild" "$ROOT/usr/share/sbx-command/kernel/dkms/Kbuild"
-install -m 0644 "$REPO_DIR/kernel/dkms/Makefile" "$ROOT/usr/share/sbx-command/kernel/dkms/Makefile"
-install -m 0644 "$REPO_DIR/kernel/dkms/dkms.conf" "$ROOT/usr/share/sbx-command/kernel/dkms/dkms.conf"
-install -m 0755 "$REPO_DIR/kernel/dkms/install-ae7-dkms.sh" "$ROOT/usr/share/sbx-command/kernel/dkms/install-ae7-dkms.sh"
-ln -s ../share/sbx-command/kernel/dkms/install-ae7-dkms.sh "$ROOT/usr/bin/sbx-install-dkms"
-
-install -m 0644 "$REPO_DIR/README.md" "$ROOT/usr/share/doc/$PKG_NAME/README.md"
-cat > "$ROOT/usr/share/doc/$PKG_NAME/copyright" <<'EOF'
+cat > "$ROOT/usr/share/doc/$PKG_NAME/copyright" <<EOF
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: sbx-command
-Source: local
+Upstream-Name: $PKG_NAME
+Source: https://github.com/termitll/soundblaster-ae7-command
 
 Files: *
 Copyright: 2026 Contributors
@@ -100,11 +115,19 @@ Maintainer: Local User <ter@localhost>
 Package: $PKG_NAME
 Architecture: $ARCH
 EOF
-(cd "$STAGE" && dpkg-shlibdeps -O "$ROOT/usr/bin/sbx-command") > "$STAGE/shlibs.txt"
+(cd "$STAGE" && dpkg-shlibdeps -O "$ROOT/usr/bin/$PKG_NAME") > "$STAGE/shlibs.txt"
 SHLIBS_DEP="$(sed -n 's/^shlibs:Depends=//p' "$STAGE/shlibs.txt")"
 INSTALLED_KB="$(du -sk "$ROOT" | awk '{print $1}')"
 
 echo "[4/5] Writing DEBIAN metadata..."
+if [[ "$VARIANT" == "kde" ]]; then
+  TOOLKIT_DESC="Native Rust Core + Qt 6 (KDE Plasma 6 Breeze) + ALSA control center"
+  EXTRA_REC=", breeze | qt6-qpa-plugins"
+else
+  TOOLKIT_DESC="Native Rust + GTK4 + ALSA control center"
+  EXTRA_REC=""
+fi
+
 cat > "$ROOT/DEBIAN/control" <<EOF
 Package: $PKG_NAME
 Version: ${FULL_VER}
@@ -114,18 +137,61 @@ Architecture: $ARCH
 Maintainer: Local User <ter@localhost>
 Installed-Size: $INSTALLED_KB
 Depends: ${SHLIBS_DEP}, alsa-utils, pciutils
-Recommends: dkms, build-essential, curl, patch, linux-firmware | firmware-misc-nonfree
-Description: Sound Blaster AE-7 Command Control Center and Linux CA0132 Tools
- Native Rust + GTK4 + ALSA control center replicating Sound Blaster Command
+Recommends: dkms, build-essential, curl, patch, linux-firmware | firmware-misc-nonfree${EXTRA_REC}
+Description: Sound Blaster AE-7 Command Control Center ($VARIANT) and CA0132 Tools
+ $TOOLKIT_DESC replicating Sound Blaster Command
  for the Creative Sound Blaster AE-7 (CA0132 HDA codec) on Debian and Ubuntu.
  Includes SBX Acoustic Engine, 10-band EQ + Preamp, Headphone Gain,
  SABRE DAC Filters, Direct Mode, CrystalVoice, PipeWire/WirePlumber fix,
  and optional DKMS kernel driver extension patches.
 EOF
 
-install -m 0644 "$REPO_DIR/packaging/debian/conffiles" "$ROOT/DEBIAN/conffiles"
-install -m 0755 "$REPO_DIR/packaging/debian/postinst" "$ROOT/DEBIAN/postinst"
-install -m 0755 "$REPO_DIR/packaging/debian/postrm" "$ROOT/DEBIAN/postrm"
+printf '%s\n' "$WP_ETC_FILE" > "$ROOT/DEBIAN/conffiles"
+chmod 0644 "$ROOT/DEBIAN/conffiles"
+
+cat > "$ROOT/DEBIAN/postinst" <<EOF
+#!/bin/sh
+set -e
+case "\$1" in
+  configure)
+    if command -v update-desktop-database >/dev/null 2>&1; then
+      update-desktop-database -q /usr/share/applications || true
+    fi
+    for cache_cmd in gtk4-update-icon-cache gtk-update-icon-cache; do
+      if command -v "\$cache_cmd" >/dev/null 2>&1; then
+        "\$cache_cmd" -q -t -f /usr/share/icons/hicolor || true
+      fi
+    done
+    echo "================================================================"
+    echo " $PKG_NAME installed."
+    echo " - GUI app:          $PKG_NAME"
+    echo " - Diagnose card:    ${CMD_PREFIX}-diagnose"
+    echo " - Fix sound now:    ${CMD_PREFIX}-fix-sound headphone   (or speakers)"
+    echo " - Install DKMS mod: sudo ${CMD_PREFIX}-install-dkms"
+    echo "================================================================"
+    ;;
+esac
+exit 0
+EOF
+
+cat > "$ROOT/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+case "$1" in
+  remove|purge)
+    if command -v update-desktop-database >/dev/null 2>&1; then
+      update-desktop-database -q /usr/share/applications || true
+    fi
+    for cache_cmd in gtk4-update-icon-cache gtk-update-icon-cache; do
+      if command -v "$cache_cmd" >/dev/null 2>&1; then
+        "$cache_cmd" -q -t -f /usr/share/icons/hicolor || true
+      fi
+    done
+    ;;
+esac
+exit 0
+EOF
+chmod 0755 "$ROOT/DEBIAN/postinst" "$ROOT/DEBIAN/postrm"
 
 echo "[5/5] Building .deb archive..."
 mkdir -p "$OUT_DIR"

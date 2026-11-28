@@ -13,6 +13,8 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 WP_CONF="$REPO_DIR/configs/wireplumber/51-ae7.conf"
 if [[ ! -f "$WP_CONF" && -f "/usr/share/sbx-command/wireplumber/51-ae7.conf" ]]; then
   WP_CONF="/usr/share/sbx-command/wireplumber/51-ae7.conf"
+elif [[ ! -f "$WP_CONF" && -f "/usr/share/sbx-command-kde/wireplumber/51-ae7.conf" ]]; then
+  WP_CONF="/usr/share/sbx-command-kde/wireplumber/51-ae7.conf"
 fi
 
 case "$TARGET" in

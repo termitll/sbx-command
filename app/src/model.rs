@@ -156,7 +156,7 @@ impl Default for SbxProfile {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KernelCapabilities {
     pub has_eq_preamp: bool,
     pub has_direct_mode: bool,
@@ -179,7 +179,7 @@ impl Default for KernelCapabilities {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ae7State {
     pub backend_label: String,
     pub is_demo: bool,

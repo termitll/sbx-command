@@ -79,10 +79,13 @@ echo
 echo "--- 6. PipeWire / WirePlumber AE-7 Rule ---"
 WP_RULE="$HOME/.config/wireplumber/wireplumber.conf.d/51-ae7.conf"
 WP_SYS="/etc/wireplumber/wireplumber.conf.d/51-ae7.conf"
+WP_KDE="/etc/wireplumber/wireplumber.conf.d/52-ae7-kde.conf"
 if [[ -f "$WP_RULE" ]]; then
   echo "[OK] WirePlumber rule installed: $WP_RULE"
 elif [[ -f "$WP_SYS" ]]; then
   echo "[OK] System WirePlumber rule installed: $WP_SYS"
+elif [[ -f "$WP_KDE" ]]; then
+  echo "[OK] System WirePlumber rule installed: $WP_KDE"
 else
   echo "[!] Missing WirePlumber rule ($WP_RULE or $WP_SYS)."
   echo "    Without it, PipeWire resets 'Output Select' back to Speakers at login."

@@ -1,0 +1,32 @@
+post_install() {
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+  fi
+  for cache_cmd in gtk4-update-icon-cache gtk-update-icon-cache; do
+    if command -v "$cache_cmd" >/dev/null 2>&1; then
+      "$cache_cmd" -q -t -f /usr/share/icons/hicolor || true
+    fi
+  done
+  echo "================================================================"
+  echo " sbx-command-kde (KDE Plasma 6 / Qt 6) installed."
+  echo " - GUI app:          sbx-command-kde"
+  echo " - Diagnose card:    sbx-kde-diagnose"
+  echo " - Fix sound now:    sbx-kde-fix-sound headphone   (or speakers)"
+  echo " - Install DKMS mod: sudo sbx-kde-install-dkms"
+  echo "================================================================"
+}
+
+post_upgrade() {
+  post_install
+}
+
+post_remove() {
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications || true
+  fi
+  for cache_cmd in gtk4-update-icon-cache gtk-update-icon-cache; do
+    if command -v "$cache_cmd" >/dev/null 2>&1; then
+      "$cache_cmd" -q -t -f /usr/share/icons/hicolor || true
+    fi
+  done
+}

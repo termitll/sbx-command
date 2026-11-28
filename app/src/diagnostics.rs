@@ -1,11 +1,13 @@
 use std::fs;
 use std::path::Path;
 
+use serde::Serialize;
+
 use crate::i18n;
 use crate::model::{Ae7State, master_percent};
 use crate::settings::Lang;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum CheckStatus {
     Ok,
     Warning,
@@ -13,7 +15,7 @@ pub enum CheckStatus {
     Info,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct DiagnosticItem {
     pub status: CheckStatus,
     pub title: String,
@@ -24,14 +26,14 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
     let t = i18n::text(lang);
     let mut items = Vec::new();
 
-    if let Ok(ver) = fs::read_to_string("/proc/version")
-        && ver.to_ascii_lowercase().contains("microsoft")
-    {
-        items.push(DiagnosticItem {
-            status: CheckStatus::Warning,
-            title: t.diag_wsl_title.to_string(),
-            detail: t.diag_wsl_detail.to_string(),
-        });
+    if let Ok(ver) = fs::read_to_string("/proc/version") {
+        if ver.to_ascii_lowercase().contains("microsoft") {
+            items.push(DiagnosticItem {
+                status: CheckStatus::Warning,
+                title: t.diag_wsl_title.to_string(),
+                detail: t.diag_wsl_detail.to_string(),
+            });
+        }
     }
 
     if state.is_demo {
@@ -123,11 +125,14 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
 
     let wp_user = home_wireplumber_rule();
     let wp_sys = Path::new("/etc/wireplumber/wireplumber.conf.d/51-ae7.conf");
-    if wp_user.exists() || wp_sys.exists() {
+    let wp_kde = Path::new("/etc/wireplumber/wireplumber.conf.d/52-ae7-kde.conf");
+    if wp_user.exists() || wp_sys.exists() || wp_kde.exists() {
         let active_path = if wp_user.exists() {
             wp_user.display().to_string()
-        } else {
+        } else if wp_sys.exists() {
             wp_sys.display().to_string()
+        } else {
+            wp_kde.display().to_string()
         };
         let prefix = match lang {
             Lang::Ru => "Активно:",

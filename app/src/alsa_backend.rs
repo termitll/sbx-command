@@ -4,20 +4,21 @@ use alsa::card::Iter as CardIter;
 use alsa::ctl::{Ctl, ElemId, ElemIface, ElemType, ElemValue};
 use alsa::hctl::HCtl;
 use alsa::mixer::{Mixer, SelemId};
+use serde::{Deserialize, Serialize};
 
 use crate::model::{
     Ae7State, KernelCapabilities, SbxProfile, alsa_eq_raw_to_db, ctl_names, db_to_alsa_eq_raw,
 };
 use crate::profiles::eq_preset_bands_db;
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct RawControlInfo {
     pub name: String,
     pub kind: String,
     pub summary: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ControlOp {
     MasterVol(i64),
     MasterMute(bool),
@@ -799,12 +800,13 @@ fn find_ae7_card(preferred: Option<&str>) -> Result<(i32, String), String> {
             return Ok((idx, if longname.is_empty() { name } else { longname }));
         }
 
-        if let Ok(hctl) = HCtl::from_card(&card, false)
-            && hctl.load().is_ok()
-            && hctl.find_elem(&make_mixer_id(ctl_names::OUTPUT_SELECT)).is_some()
-            && hctl.find_elem(&make_mixer_id(ctl_names::SURROUND_FX_SW)).is_some()
-        {
-            return Ok((idx, if longname.is_empty() { name } else { longname }));
+        if let Ok(hctl) = HCtl::from_card(&card, false) {
+            if hctl.load().is_ok()
+                && hctl.find_elem(&make_mixer_id(ctl_names::OUTPUT_SELECT)).is_some()
+                && hctl.find_elem(&make_mixer_id(ctl_names::SURROUND_FX_SW)).is_some()
+            {
+                return Ok((idx, if longname.is_empty() { name } else { longname }));
+            }
         }
     }
 

@@ -2,16 +2,44 @@
 set -euo pipefail
 
 # Builds an RPM package for Fedora or openSUSE from the current repository tree.
+# Flags:
+#   --gtk (default): builds sbx-command (GTK4)
+#   --kde:           builds sbx-command-kde (Qt 6 / KDE Plasma 6)
 # Optional env:
 #   VENDOR_DIR=/path/to/vendor   Reuse pre-vendored Cargo crates for offline builds
 #   DISTRO_TAG=.fc45             Override RPM Release distro tag (auto-detected if empty)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-PKG_NAME="sbx-command"
+VARIANT="${PKG_VARIANT:-gtk}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --kde)
+      VARIANT="kde"
+      shift
+      ;;
+    --gtk)
+      VARIANT="gtk"
+      shift
+      ;;
+    *)
+      echo "[ERROR] Unknown flag: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ "$VARIANT" == "kde" ]]; then
+  PKG_NAME="sbx-command-kde"
+  SPEC_FILE="$REPO_DIR/packaging/rpm/sbx-command-kde.spec"
+else
+  PKG_NAME="sbx-command"
+  SPEC_FILE="$REPO_DIR/packaging/rpm/sbx-command.spec"
+fi
+
 PKG_VER="0.1.0"
 OUT_DIR="$REPO_DIR/dist"
-SPEC_FILE="$REPO_DIR/packaging/rpm/sbx-command.spec"
 
 DISTRO_TAG="${DISTRO_TAG:-}"
 if [[ -z "$DISTRO_TAG" && -r /etc/os-release ]]; then
@@ -37,16 +65,17 @@ RPMTOP="$STAGE/rpmbuild"
 SRC_STAGE="$STAGE/${PKG_NAME}-${PKG_VER}"
 mkdir -p "$RPMTOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS} "$SRC_STAGE"
 
-echo "[1/3] Staging source tarball..."
+echo "[1/3] Staging source tarball ($PKG_NAME)..."
 cp -a \
   "$REPO_DIR/app" \
   "$REPO_DIR/configs" \
+  "$REPO_DIR/kde" \
   "$REPO_DIR/kernel" \
   "$REPO_DIR/packaging" \
   "$REPO_DIR/scripts" \
   "$REPO_DIR/README.md" \
   "$SRC_STAGE/"
-rm -rf "$SRC_STAGE/app/target"
+rm -rf "$SRC_STAGE/app/target" "$SRC_STAGE/kde/build"
 
 if [[ -n "${VENDOR_DIR:-}" && -d "${VENDOR_DIR}" ]]; then
   echo "      Including pre-vendored Cargo crates from $VENDOR_DIR"

@@ -2,11 +2,26 @@
 name = "sbx-command"
 version = "0.1.0"
 edition = "2024"
-description = "Sound Blaster Command replacement for Creative Sound Blaster AE-7 on Linux (ALSA CA0132 + GTK4)"
+description = "Sound Blaster Command replacement for Creative Sound Blaster AE-7 on Linux (ALSA CA0132 + GTK4 / Qt6 KDE)"
 license = "GPL-2.0-or-later"
+
+[lib]
+name = "sbx_core"
+path = "src/lib.rs"
+crate-type = ["rlib", "staticlib"]
+
+[[bin]]
+name = "sbx-command"
+path = "src/main.rs"
+required-features = ["gtk-ui"]
+
+[features]
+default = ["gtk-ui"]
+gtk-ui = ["dep:gtk4"]
+kde-ffi = []
 
 [dependencies]
 alsa = "0.12"
-gtk4 = { version = "0.11", features = ["v4_12"] }
+gtk4 = { version = "0.11", features = ["v4_12"], optional = true }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

@@ -2,12 +2,43 @@
 set -euo pipefail
 
 # Builds an Arch Linux .pkg.tar.zst package from the current repository tree using makepkg.
+# Flags:
+#   --gtk (default): builds sbx-command (GTK4)
+#   --kde:           builds sbx-command-kde (Qt 6 / KDE Plasma 6)
 # Optional env:
 #   VENDOR_DIR=/path/to/vendor   Reuse pre-vendored Cargo crates for offline builds
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-PKG_NAME="sbx-command"
+VARIANT="${PKG_VARIANT:-gtk}"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --kde)
+      VARIANT="kde"
+      shift
+      ;;
+    --gtk)
+      VARIANT="gtk"
+      shift
+      ;;
+    *)
+      echo "[ERROR] Unknown flag: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ "$VARIANT" == "kde" ]]; then
+  PKG_NAME="sbx-command-kde"
+  ARCH_DIR="$REPO_DIR/packaging/arch-kde"
+  INSTALL_NAME="sbx-command-kde.install"
+else
+  PKG_NAME="sbx-command"
+  ARCH_DIR="$REPO_DIR/packaging/arch"
+  INSTALL_NAME="sbx-command.install"
+fi
+
 PKG_VER="0.1.0"
 OUT_DIR="$REPO_DIR/dist"
 
@@ -23,16 +54,17 @@ SRC_STAGE="$STAGE/${PKG_NAME}-${PKG_VER}"
 BUILD_DIR="$STAGE/pkgbuild"
 mkdir -p "$SRC_STAGE" "$BUILD_DIR"
 
-echo "[1/3] Staging Arch source tarball..."
+echo "[1/3] Staging Arch source tarball ($PKG_NAME)..."
 cp -a \
   "$REPO_DIR/app" \
   "$REPO_DIR/configs" \
+  "$REPO_DIR/kde" \
   "$REPO_DIR/kernel" \
   "$REPO_DIR/packaging" \
   "$REPO_DIR/scripts" \
   "$REPO_DIR/README.md" \
   "$SRC_STAGE/"
-rm -rf "$SRC_STAGE/app/target"
+rm -rf "$SRC_STAGE/app/target" "$SRC_STAGE/kde/build"
 
 if [[ -n "${VENDOR_DIR:-}" && -d "${VENDOR_DIR}" ]]; then
   echo "      Including pre-vendored Cargo crates from $VENDOR_DIR"
@@ -48,8 +80,8 @@ EOF
 fi
 
 tar -C "$STAGE" -czf "$BUILD_DIR/${PKG_NAME}-${PKG_VER}.tar.gz" "${PKG_NAME}-${PKG_VER}"
-cp "$REPO_DIR/packaging/arch/PKGBUILD" "$BUILD_DIR/PKGBUILD"
-cp "$REPO_DIR/packaging/arch/sbx-command.install" "$BUILD_DIR/sbx-command.install"
+cp "$ARCH_DIR/PKGBUILD" "$BUILD_DIR/PKGBUILD"
+cp "$ARCH_DIR/$INSTALL_NAME" "$BUILD_DIR/$INSTALL_NAME"
 
 echo "[2/3] Running makepkg..."
 (

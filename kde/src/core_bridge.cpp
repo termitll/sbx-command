@@ -1,0 +1,105 @@
+#include "core_bridge.hpp"
+
+#include <QByteArray>
+#include <QJsonDocument>
+
+CoreBridge::CoreBridge(const QString& preferredCard, bool forceDemo) {
+    QByteArray cardUtf8 = preferredCard.toUtf8();
+    const char* cardPtr = preferredCard.isEmpty() ? nullptr : cardUtf8.constData();
+    handle_ = sbx_core_new(cardPtr, forceDemo);
+}
+
+CoreBridge::~CoreBridge() {
+    sbx_core_free(handle_);
+    handle_ = nullptr;
+}
+
+void CoreBridge::rescan() {
+    sbx_core_rescan(handle_);
+}
+
+QString CoreBridge::takeCString(char* ptr) {
+    if (!ptr) {
+        return {};
+    }
+    QString out = QString::fromUtf8(ptr);
+    sbx_core_string_free(ptr);
+    return out;
+}
+
+QJsonObject CoreBridge::parseObject(const QString& raw) {
+    QJsonDocument doc = QJsonDocument::fromJson(raw.toUtf8());
+    return doc.isObject() ? doc.object() : QJsonObject{};
+}
+
+QJsonArray CoreBridge::parseArray(const QString& raw) {
+    QJsonDocument doc = QJsonDocument::fromJson(raw.toUtf8());
+    return doc.isArray() ? doc.array() : QJsonArray{};
+}
+
+OpOutcome CoreBridge::parseOutcome(const QString& raw) {
+    QJsonObject obj = parseObject(raw);
+    return OpOutcome{
+        obj.value(QStringLiteral("ok")).toBool(false),
+        obj.value(QStringLiteral("error")).toString(),
+    };
+}
+
+QJsonObject CoreBridge::statePayload() const {
+    return parseObject(takeCString(sbx_core_state_json(handle_)));
+}
+
+QJsonArray CoreBridge::diagnostics(const QString& lang) const {
+    QByteArray langUtf8 = lang.toUtf8();
+    return parseArray(takeCString(sbx_core_diagnostics_json(handle_, langUtf8.constData())));
+}
+
+QJsonArray CoreBridge::rawControls() const {
+    return parseArray(takeCString(sbx_core_raw_controls_json(handle_)));
+}
+
+QJsonArray CoreBridge::profiles(const QString& lang) const {
+    QByteArray langUtf8 = lang.toUtf8();
+    return parseArray(takeCString(sbx_core_profiles_json(langUtf8.constData())));
+}
+
+QJsonObject CoreBridge::i18n(const QString& lang) const {
+    QByteArray langUtf8 = lang.toUtf8();
+    return parseObject(takeCString(sbx_core_i18n_json(langUtf8.constData())));
+}
+
+OpOutcome CoreBridge::applyOp(const QString& opName, const QJsonValue& value) {
+    QJsonObject payload;
+    payload.insert(opName, value);
+    QByteArray json = QJsonDocument(payload).toJson(QJsonDocument::Compact);
+    return parseOutcome(takeCString(sbx_core_apply_op_json(handle_, json.constData())));
+}
+
+OpOutcome CoreBridge::applyOpPair(const QString& opName, int index, qint64 value) {
+    QJsonArray arr;
+    arr.append(index);
+    arr.append(value);
+    return applyOp(opName, arr);
+}
+
+OpOutcome CoreBridge::applyProfile(const QJsonObject& profile) {
+    QByteArray json = QJsonDocument(profile).toJson(QJsonDocument::Compact);
+    return parseOutcome(takeCString(sbx_core_apply_profile_json(handle_, json.constData())));
+}
+
+OpOutcome CoreBridge::saveProfile(const QString& name) const {
+    QByteArray nameUtf8 = name.toUtf8();
+    return parseOutcome(takeCString(sbx_core_save_profile_json(handle_, nameUtf8.constData())));
+}
+
+QJsonObject CoreBridge::loadSettings() {
+    return parseObject(takeCString(sbx_core_load_settings_json()));
+}
+
+bool CoreBridge::saveSettings(const QString& theme, const QString& lang) {
+    QJsonObject obj;
+    obj.insert(QStringLiteral("theme"), theme);
+    obj.insert(QStringLiteral("lang"), lang);
+    QByteArray json = QJsonDocument(obj).toJson(QJsonDocument::Compact);
+    return sbx_core_save_settings_json(json.constData());
+}

@@ -1,23 +1,47 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds native packages inside Docker containers for:
+# Builds native GTK4 or KDE Plasma 6 (Qt 6) packages inside Docker containers for:
 #   - Debian 13 (trixie)       -> .deb
 #   - Fedora 45                -> .rpm
 #   - openSUSE Tumbleweed      -> .rpm
 #   - openSUSE Leap 16.0       -> .rpm
 #   - Arch Linux               -> .pkg.tar.zst
 #
-# Usage: ./packaging/build-distros-docker.sh [all|debian fedora45 opensuse-tw opensuse-leap arch]
+# Usage: ./packaging/build-distros-docker.sh [--gtk|--kde] [all|debian fedora45 opensuse-tw opensuse-leap arch]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUT_DIR="$REPO_DIR/dist"
 mkdir -p "$OUT_DIR"
 
-TARGETS=("$@")
+VARIANT="gtk"
+TARGETS=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --kde)
+      VARIANT="kde"
+      shift
+      ;;
+    --gtk)
+      VARIANT="gtk"
+      shift
+      ;;
+    *)
+      TARGETS+=("$1")
+      shift
+      ;;
+  esac
+done
+
 if [[ "${#TARGETS[@]}" -eq 0 || "${TARGETS[0]}" == "all" ]]; then
   TARGETS=(debian fedora45 opensuse-tw opensuse-leap arch)
+fi
+
+if [[ "$VARIANT" == "kde" ]]; then
+  PKG_GLOB_PREFIX="sbx-command-kde"
+else
+  PKG_GLOB_PREFIX="sbx-command"
 fi
 
 HOST_UID="$(id -u)"
@@ -28,20 +52,22 @@ trap 'rm -rf "$STAGE"' EXIT
 VENDOR_DIR="$STAGE/vendor"
 SRC_COPY="$STAGE/repo"
 
-echo "[0] Vendoring Cargo dependencies cleanly from host cache..."
+echo "[0] Vendoring Cargo dependencies cleanly from host cache ($VARIANT)..."
 cargo vendor --manifest-path "$REPO_DIR/app/Cargo.toml" --locked "$VENDOR_DIR" >/dev/null 2>&1
 mkdir -p "$SRC_COPY"
 cp -a \
   "$REPO_DIR/app" \
   "$REPO_DIR/configs" \
+  "$REPO_DIR/kde" \
   "$REPO_DIR/kernel" \
   "$REPO_DIR/packaging" \
   "$REPO_DIR/scripts" \
   "$REPO_DIR/README.md" \
   "$SRC_COPY/"
-rm -rf "$SRC_COPY/app/target"
+rm -rf "$SRC_COPY/app/target" "$SRC_COPY/kde/build"
 
 chmod +x \
+  "$SRC_COPY/packaging/stage-tree.sh" \
   "$SRC_COPY/packaging/build-deb.sh" \
   "$SRC_COPY/packaging/build-rpm.sh" \
   "$SRC_COPY/packaging/build-arch.sh"
@@ -56,12 +82,13 @@ directory = "/work/vendor"
 EOF
 
 build_debian() {
-  echo "=== Building Debian 13 (trixie) .deb ==="
+  echo "=== Building Debian 13 (trixie) .deb ($VARIANT) ==="
   docker run --rm \
     -v "$SRC_COPY:/work/repo" \
     -v "$VENDOR_DIR:/work/vendor:ro" \
     -v "$OUT_DIR:/work/out" \
     -e DEBIAN_FRONTEND=noninteractive \
+    -e PKG_VARIANT="$VARIANT" \
     debian:stable bash -euo pipefail -c '
       if ! apt-get update -qq 2>/tmp/apt.err; then
         if grep -q "Not live until" /tmp/apt.err && ! grep -qvE "^(W:|E:|Err:|Get:|Hit:|Sub-process|Reading)" /tmp/apt.err; then
@@ -74,16 +101,23 @@ build_debian() {
           exit 1
         fi
       fi
-      apt-get install -y -qq --no-install-recommends \
-        build-essential pkg-config rustup ca-certificates libasound2-dev libgtk-4-dev \
-        dpkg-dev fakeroot file alsa-utils pciutils >/dev/null
-      export RUSTUP_HOME=/tmp/rustup
+      if [[ "$PKG_VARIANT" == "kde" ]]; then
+        apt-get install -y -qq --no-install-recommends \
+          build-essential pkg-config cmake rustc cargo libasound2-dev qt6-base-dev \
+          dpkg-dev fakeroot file alsa-utils pciutils >/dev/null
+      else
+        apt-get install -y -qq --no-install-recommends \
+          build-essential pkg-config rustup ca-certificates libasound2-dev libgtk-4-dev \
+          dpkg-dev fakeroot file alsa-utils pciutils >/dev/null
+        export RUSTUP_HOME=/tmp/rustup
+        mkdir -p "$RUSTUP_HOME"
+        rustup toolchain install stable --profile minimal --no-self-update >/dev/null
+        rustup default stable >/dev/null
+      fi
       export CARGO_HOME=/tmp/cargo-home
       export CARGO_TARGET_DIR=/tmp/cargo-target
       export CARGO_NET_OFFLINE=true
-      mkdir -p "$RUSTUP_HOME" "$CARGO_HOME"
-      rustup toolchain install stable --profile minimal --no-self-update >/dev/null
-      rustup default stable >/dev/null
+      mkdir -p "$CARGO_HOME"
       ln -sf /work/repo/.cargo/config.toml "$CARGO_HOME/config.toml"
       cd /work/repo
       /work/repo/packaging/build-deb.sh
@@ -94,15 +128,21 @@ build_debian() {
 }
 
 build_fedora45() {
-  echo "=== Building Fedora 45 .rpm ==="
+  echo "=== Building Fedora 45 .rpm ($VARIANT) ==="
   docker run --rm \
     -v "$SRC_COPY:/work/repo" \
     -v "$VENDOR_DIR:/work/vendor:ro" \
     -v "$OUT_DIR:/work/out" \
+    -e PKG_VARIANT="$VARIANT" \
     fedora:45 bash -euo pipefail -c '
+      if [[ "$PKG_VARIANT" == "kde" ]]; then
+        EXTRA_PKGS=(cmake gcc-c++ qt6-qtbase-devel)
+      else
+        EXTRA_PKGS=(gtk4-devel)
+      fi
       dnf install -y -q --disablerepo="*openh264*" --setopt=install_weak_deps=False \
-        rpm-build rust cargo gcc pkgconf-pkg-config alsa-lib-devel gtk4-devel \
-        alsa-utils pciutils >/dev/null
+        rpm-build rust cargo gcc pkgconf-pkg-config alsa-lib-devel \
+        alsa-utils pciutils "${EXTRA_PKGS[@]}" >/dev/null
       VENDOR_DIR=/work/vendor /work/repo/packaging/build-rpm.sh
       cp -f /work/repo/dist/*fc45*.rpm /work/out/
       chown '"$HOST_UID:$HOST_GID"' /work/out/*fc45*.rpm
@@ -113,16 +153,22 @@ build_fedora45() {
 build_opensuse() {
   local img="$1"
   local tag="$2"
-  echo "=== Building openSUSE ($img -> $tag) .rpm ==="
+  echo "=== Building openSUSE ($img -> $tag, $VARIANT) .rpm ==="
   docker run --rm \
     -v "$SRC_COPY:/work/repo" \
     -v "$VENDOR_DIR:/work/vendor:ro" \
     -v "$OUT_DIR:/work/out" \
+    -e PKG_VARIANT="$VARIANT" \
     "$img" bash -euo pipefail -c '
+      if [[ "$PKG_VARIANT" == "kde" ]]; then
+        EXTRA_PKGS=(cmake gcc-c++ qt6-base-devel qt6-widgets-devel)
+      else
+        EXTRA_PKGS=(gtk4-devel)
+      fi
       zypper --non-interactive --quiet refresh
       zypper --non-interactive --quiet install --no-recommends \
-        rpm-build rust cargo gcc pkg-config alsa-devel gtk4-devel \
-        alsa-utils pciutils tar gzip >/dev/null
+        rpm-build rust cargo gcc pkg-config alsa-devel \
+        alsa-utils pciutils tar gzip "${EXTRA_PKGS[@]}" >/dev/null
       DISTRO_TAG="'"$tag"'" VENDOR_DIR=/work/vendor /work/repo/packaging/build-rpm.sh
       cp -f /work/repo/dist/*'"$tag"'*.rpm /work/out/
       chown '"$HOST_UID:$HOST_GID"' /work/out/*'"$tag"'*.rpm
@@ -131,18 +177,24 @@ build_opensuse() {
 }
 
 build_arch() {
-  echo "=== Building Arch Linux .pkg.tar.zst ==="
+  echo "=== Building Arch Linux .pkg.tar.zst ($VARIANT) ==="
   docker run --rm \
     -v "$SRC_COPY:/work/repo" \
     -v "$VENDOR_DIR:/work/vendor:ro" \
     -v "$OUT_DIR:/work/out" \
+    -e PKG_VARIANT="$VARIANT" \
     archlinux:latest bash -euo pipefail -c '
-      pacman -Syu --noconfirm --quiet base-devel rust pkgconf alsa-lib gtk4 alsa-utils pciutils >/dev/null
+      if [[ "$PKG_VARIANT" == "kde" ]]; then
+        EXTRA_PKGS=(cmake qt6-base)
+      else
+        EXTRA_PKGS=(gtk4)
+      fi
+      pacman -Syu --noconfirm --quiet base-devel rust pkgconf alsa-lib alsa-utils pciutils "${EXTRA_PKGS[@]}" >/dev/null
       useradd -m -s /bin/bash builder
       mkdir -p /tmp/build-work
       cp -a /work/repo /tmp/build-work/repo
       chown -R builder:builder /tmp/build-work
-      su - builder -c "VENDOR_DIR=/work/vendor /tmp/build-work/repo/packaging/build-arch.sh"
+      su - builder -c "PKG_VARIANT='"$VARIANT"' VENDOR_DIR=/work/vendor /tmp/build-work/repo/packaging/build-arch.sh"
       cp -f /tmp/build-work/repo/dist/*.pkg.tar.* /work/out/
       chown '"$HOST_UID:$HOST_GID"' /work/out/*.pkg.tar.*
     '
@@ -178,6 +230,6 @@ done
 )
 
 echo
-echo "=== Artifacts in $OUT_DIR ==="
+echo "=== Artifacts for $PKG_GLOB_PREFIX in $OUT_DIR ==="
 ls -lh "$OUT_DIR"
 cat "$OUT_DIR/SHA256SUMS.txt"

@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::PathBuf;
 
+#[cfg(feature = "gtk-ui")]
 use gtk4::gio;
+#[cfg(feature = "gtk-ui")]
 use gtk4::prelude::SettingsExt;
 use serde::{Deserialize, Serialize};
 
@@ -110,35 +112,38 @@ pub fn detect_system_dark() -> bool {
         }
     }
 
-    if let Some(source) = gio::SettingsSchemaSource::default()
-        && source.lookup("org.gnome.desktop.interface", true).is_some()
+    #[cfg(feature = "gtk-ui")]
     {
-        let gsettings = gio::Settings::new("org.gnome.desktop.interface");
-        if gsettings
-            .settings_schema()
-            .is_some_and(|s| s.has_key("color-scheme"))
-        {
-            let scheme = gsettings.string("color-scheme");
-            if scheme == "prefer-dark" {
-                return true;
-            }
-            if scheme == "prefer-light" {
-                return false;
+        if let Some(source) = gio::SettingsSchemaSource::default() {
+            if source.lookup("org.gnome.desktop.interface", true).is_some() {
+                let gsettings = gio::Settings::new("org.gnome.desktop.interface");
+                if gsettings
+                    .settings_schema()
+                    .is_some_and(|s| s.has_key("color-scheme"))
+                {
+                    let scheme = gsettings.string("color-scheme");
+                    if scheme == "prefer-dark" {
+                        return true;
+                    }
+                    if scheme == "prefer-light" {
+                        return false;
+                    }
+                }
+                if gsettings
+                    .settings_schema()
+                    .is_some_and(|s| s.has_key("gtk-theme"))
+                {
+                    let theme = gsettings.string("gtk-theme").to_ascii_lowercase();
+                    if theme.contains("dark") {
+                        return true;
+                    }
+                }
             }
         }
-        if gsettings
-            .settings_schema()
-            .is_some_and(|s| s.has_key("gtk-theme"))
-        {
-            let theme = gsettings.string("gtk-theme").to_ascii_lowercase();
-            if theme.contains("dark") {
-                return true;
-            }
-        }
-    }
 
-    if let Some(gtk_settings) = gtk4::Settings::default() {
-        return gtk_settings.is_gtk_application_prefer_dark_theme();
+        if let Some(gtk_settings) = gtk4::Settings::default() {
+            return gtk_settings.is_gtk_application_prefer_dark_theme();
+        }
     }
 
     true

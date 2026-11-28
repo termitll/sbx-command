@@ -1,0 +1,1628 @@
+#include "main_window.hpp"
+
+#include <QApplication>
+#include <QButtonGroup>
+#include <QFont>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QProcess>
+#include <QScrollArea>
+#include <QSignalBlocker>
+#include <QStyle>
+#include <QStyleHints>
+#include <QtGlobal>
+
+namespace {
+
+QFrame* makeCard(bool hero = false) {
+    auto* frame = new QFrame();
+    frame->setObjectName(hero ? QStringLiteral("sbxHeroCard") : QStringLiteral("sbxCard"));
+    frame->setFrameShape(QFrame::StyledPanel);
+    return frame;
+}
+
+QScrollArea* wrapScrollPage(QWidget* content) {
+    auto* area = new QScrollArea();
+    area->setWidgetResizable(true);
+    area->setFrameShape(QFrame::NoFrame);
+    area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    area->setWidget(content);
+    return area;
+}
+
+void clearLayout(QLayout* layout) {
+    while (QLayoutItem* item = layout->takeAt(0)) {
+        if (QWidget* w = item->widget()) {
+            w->deleteLater();
+        }
+        if (QLayout* child = item->layout()) {
+            clearLayout(child);
+        }
+        delete item;
+    }
+}
+
+QString formatSignedDb(int db) {
+    return db > 0 ? QStringLiteral("+%1 dB").arg(db) : QStringLiteral("%1 dB").arg(db);
+}
+
+QPalette buildThemePalette(bool dark) {
+    QPalette p;
+    if (dark) {
+        p.setColor(QPalette::Window, QColor(20, 24, 32));
+        p.setColor(QPalette::WindowText, QColor(232, 236, 245));
+        p.setColor(QPalette::Base, QColor(15, 18, 26));
+        p.setColor(QPalette::AlternateBase, QColor(27, 32, 44));
+        p.setColor(QPalette::ToolTipBase, QColor(28, 33, 46));
+        p.setColor(QPalette::ToolTipText, QColor(238, 242, 250));
+        p.setColor(QPalette::Text, QColor(232, 236, 245));
+        p.setColor(QPalette::Button, QColor(31, 37, 51));
+        p.setColor(QPalette::ButtonText, QColor(232, 236, 245));
+        p.setColor(QPalette::BrightText, Qt::white);
+        p.setColor(QPalette::Highlight, QColor(227, 34, 43));
+        p.setColor(QPalette::HighlightedText, Qt::white);
+        p.setColor(QPalette::PlaceholderText, QColor(142, 152, 178));
+    } else {
+        p.setColor(QPalette::Window, QColor(244, 246, 250));
+        p.setColor(QPalette::WindowText, QColor(26, 32, 44));
+        p.setColor(QPalette::Base, QColor(255, 255, 255));
+        p.setColor(QPalette::AlternateBase, QColor(236, 240, 247));
+        p.setColor(QPalette::ToolTipBase, QColor(255, 255, 255));
+        p.setColor(QPalette::ToolTipText, QColor(26, 32, 44));
+        p.setColor(QPalette::Text, QColor(26, 32, 44));
+        p.setColor(QPalette::Button, QColor(234, 238, 246));
+        p.setColor(QPalette::ButtonText, QColor(26, 32, 44));
+        p.setColor(QPalette::BrightText, Qt::white);
+        p.setColor(QPalette::Highlight, QColor(214, 28, 38));
+        p.setColor(QPalette::HighlightedText, Qt::white);
+        p.setColor(QPalette::PlaceholderText, QColor(110, 122, 145));
+    }
+    return p;
+}
+
+QString buildWindowStyleSheet(bool dark) {
+    const QString bg = dark ? QStringLiteral("#121620") : QStringLiteral("#f5f7fb");
+    const QString panel = dark ? QStringLiteral("#171c29") : QStringLiteral("#ffffff");
+    const QString sidebar = dark ? QStringLiteral("#131824") : QStringLiteral("#eef1f7");
+    const QString border = dark ? QStringLiteral("#262f42") : QStringLiteral("#d6dceb");
+    const QString text = dark ? QStringLiteral("#e8ecf5") : QStringLiteral("#1a202c");
+    const QString muted = dark ? QStringLiteral("#95a0ba") : QStringLiteral("#5a657d");
+    const QString hover = dark ? QStringLiteral("rgba(255, 255, 255, 0.06)")
+                               : QStringLiteral("rgba(0, 0, 0, 0.05)");
+    const QString accent = QStringLiteral("#e3222b");
+
+    return QStringLiteral(R"(
+        QFrame#sbxHeader, QFrame#sbxFooter {
+            background-color: %2;
+            border-bottom: 1px solid %4;
+        }
+        QFrame#sbxFooter {
+            border-bottom: none;
+            border-top: 1px solid %4;
+        }
+        QFrame#sbxSidebar {
+            background-color: %3;
+            border-right: 1px solid %4;
+        }
+        QFrame#sbxCard {
+            background-color: %2;
+            border: 1px solid %4;
+            border-radius: 10px;
+        }
+        QFrame#sbxHeroCard {
+            background-color: %2;
+            border: 1px solid %4;
+            border-top: 2px solid %8;
+            border-radius: 10px;
+        }
+        QScrollArea {
+            background-color: %1;
+        }
+        QWidget#sbxPageContent {
+            background-color: %1;
+        }
+        QLabel#sbxSectionTitle {
+            font-size: 15px;
+            font-weight: 700;
+            color: %5;
+        }
+        QLabel#sbxCardTitle {
+            font-size: 13px;
+            font-weight: 700;
+            color: %5;
+        }
+        QLabel#sbxMuted {
+            font-size: 11px;
+            color: %6;
+        }
+        QLabel#sbxValue {
+            font-weight: 700;
+            color: #ff4d56;
+        }
+        QLabel#sbxValueWarn {
+            font-weight: 700;
+            color: #e69d1c;
+        }
+        QPushButton#sbxAccentBtn {
+            background-color: %8;
+            color: #ffffff;
+            border: none;
+            border-radius: 7px;
+            padding: 6px 14px;
+            font-weight: 700;
+        }
+        QPushButton#sbxAccentBtn:hover {
+            background-color: #f2353e;
+        }
+        QPushButton[sbxNav="true"] {
+            text-align: left;
+            background-color: transparent;
+            color: %5;
+            border: none;
+            border-left: 3px solid transparent;
+            border-radius: 7px;
+            padding: 8px 10px;
+            font-weight: 600;
+        }
+        QPushButton[sbxNav="true"]:hover {
+            background-color: %7;
+        }
+        QPushButton[sbxNav="true"]:checked {
+            background-color: rgba(227, 34, 43, 0.16);
+            border-left: 3px solid %8;
+            font-weight: 700;
+        }
+        QPushButton[sbxSeg="true"], QPushButton[sbxChip="true"] {
+            border: 1px solid %4;
+            border-radius: 7px;
+            padding: 5px 11px;
+            font-weight: 600;
+        }
+        QPushButton[sbxSeg="true"]:checked, QPushButton[sbxChip="true"]:checked {
+            background-color: %8;
+            border-color: %8;
+            color: #ffffff;
+        }
+    )")
+        .arg(bg, panel, sidebar, border, text, muted, hover, accent);
+}
+
+QString badgeStyle(const QString& kind, bool dark) {
+    if (kind == QLatin1String("Ok")) {
+        return dark ? QStringLiteral("background: rgba(46,204,113,0.18); color: #5ee694; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;")
+                    : QStringLiteral("background: rgba(34,168,88,0.14); color: #157347; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;");
+    }
+    if (kind == QLatin1String("Warning")) {
+        return dark ? QStringLiteral("background: rgba(241,196,15,0.20); color: #f8cf4e; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;")
+                    : QStringLiteral("background: rgba(217,155,0,0.15); color: #996500; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;");
+    }
+    if (kind == QLatin1String("Error")) {
+        return dark ? QStringLiteral("background: rgba(231,76,60,0.22); color: #ff7070; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;")
+                    : QStringLiteral("background: rgba(220,53,69,0.14); color: #b02a37; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;");
+    }
+    return dark ? QStringLiteral("background: rgba(56,152,236,0.20); color: #74bef7; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;")
+                : QStringLiteral("background: rgba(25,118,210,0.12); color: #0b5ed7; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;");
+}
+
+}  // namespace
+
+MainWindow::MainWindow(const QString& preferredCard,
+                       bool forceDemo,
+                       const QString& forcedLang,
+                       QWidget* parent)
+    : QMainWindow(parent),
+      core_(preferredCard, forceDemo),
+      systemPalette_(qApp->palette()) {
+    QJsonObject settings = CoreBridge::loadSettings();
+    themePref_ = settings.value(QStringLiteral("theme")).toString(QStringLiteral("System"));
+    langCode_ = settings.value(QStringLiteral("lang")).toString(QStringLiteral("En"));
+    if (!forcedLang.isEmpty()) {
+        langCode_ = (forcedLang.compare(QStringLiteral("ru"), Qt::CaseInsensitive) == 0)
+                        ? QStringLiteral("Ru")
+                        : QStringLiteral("En");
+    }
+
+    resize(1060, 720);
+    setMinimumSize(880, 620);
+
+    buildUi();
+    i18n_ = core_.i18n(langCode_);
+    applyTheme(themePref_);
+    applyLang(langCode_);
+
+    if (auto* hints = QGuiApplication::styleHints()) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+        connect(hints, &QStyleHints::colorSchemeChanged, this, [this]() {
+            if (themePref_ == QLatin1String("System")) {
+                applyTheme(QStringLiteral("System"));
+            }
+        });
+#endif
+    }
+}
+
+void MainWindow::buildUi() {
+    auto* central = new QWidget(this);
+    auto* outer = new QVBoxLayout(central);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+
+    outer->addWidget(buildHeader());
+
+    auto* body = new QHBoxLayout();
+    body->setContentsMargins(0, 0, 0, 0);
+    body->setSpacing(0);
+
+    stack_ = new QStackedWidget();
+    stack_->addWidget(buildSbxTab());
+    stack_->addWidget(buildEqTab());
+    stack_->addWidget(buildPlaybackTab());
+    stack_->addWidget(buildRecordingTab());
+    stack_->addWidget(buildMixerTab());
+
+    body->addWidget(buildSidebar());
+    body->addWidget(stack_, 1);
+    outer->addLayout(body, 1);
+
+    outer->addWidget(buildFooter());
+    setCentralWidget(central);
+}
+
+QWidget* MainWindow::buildHeader() {
+    auto* frame = new QFrame();
+    frame->setObjectName(QStringLiteral("sbxHeader"));
+    auto* row = new QHBoxLayout(frame);
+    row->setContentsMargins(16, 10, 16, 10);
+    row->setSpacing(12);
+
+    auto* iconLbl = new QLabel();
+    iconLbl->setPixmap(
+        QIcon::fromTheme(QStringLiteral("sbx-command-kde"),
+                         QIcon::fromTheme(QStringLiteral("audio-card")))
+            .pixmap(26, 26));
+    row->addWidget(iconLbl);
+
+    auto* titleCol = new QVBoxLayout();
+    titleCol->setSpacing(1);
+    hdrTitle_ = new QLabel();
+    hdrTitle_->setObjectName(QStringLiteral("sbxCardTitle"));
+    hdrSubtitle_ = new QLabel();
+    hdrSubtitle_->setObjectName(QStringLiteral("sbxMuted"));
+    titleCol->addWidget(hdrTitle_);
+    titleCol->addWidget(hdrSubtitle_);
+    row->addLayout(titleCol);
+    row->addStretch(1);
+
+    statusBadge_ = new QLabel();
+    row->addWidget(statusBadge_);
+
+    themeLbl_ = new QLabel();
+    themeLbl_->setObjectName(QStringLiteral("sbxMuted"));
+    themeCombo_ = new QComboBox();
+    themeCombo_->addItems({QStringLiteral("System"), QStringLiteral("Dark"), QStringLiteral("Light")});
+    connect(themeCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (syncing_) return;
+        QString next = QStringLiteral("System");
+        if (idx == 1) next = QStringLiteral("Dark");
+        else if (idx == 2) next = QStringLiteral("Light");
+        themePref_ = next;
+        CoreBridge::saveSettings(themePref_, langCode_);
+        applyTheme(themePref_);
+    });
+    row->addWidget(themeLbl_);
+    row->addWidget(themeCombo_);
+
+    btnEn_ = new QPushButton(QStringLiteral("EN"));
+    btnRu_ = new QPushButton(QStringLiteral("RU"));
+    btnEn_->setCheckable(true);
+    btnRu_->setCheckable(true);
+    btnEn_->setProperty("sbxSeg", true);
+    btnRu_->setProperty("sbxSeg", true);
+    auto* langGroup = new QButtonGroup(this);
+    langGroup->addButton(btnEn_, 0);
+    langGroup->addButton(btnRu_, 1);
+
+    connect(btnEn_, &QPushButton::toggled, this, [this](bool on) {
+        if (!on || syncing_) return;
+        langCode_ = QStringLiteral("En");
+        CoreBridge::saveSettings(themePref_, langCode_);
+        applyLang(langCode_);
+    });
+    connect(btnRu_, &QPushButton::toggled, this, [this](bool on) {
+        if (!on || syncing_) return;
+        langCode_ = QStringLiteral("Ru");
+        CoreBridge::saveSettings(themePref_, langCode_);
+        applyLang(langCode_);
+    });
+
+    row->addWidget(btnEn_);
+    row->addWidget(btnRu_);
+    return frame;
+}
+
+QWidget* MainWindow::buildSidebar() {
+    auto* frame = new QFrame();
+    frame->setObjectName(QStringLiteral("sbxSidebar"));
+    frame->setFixedWidth(238);
+    auto* col = new QVBoxLayout(frame);
+    col->setContentsMargins(12, 12, 12, 12);
+    col->setSpacing(8);
+
+    auto* brand = makeCard(false);
+    auto* brandCol = new QVBoxLayout(brand);
+    brandCol->setContentsMargins(10, 10, 10, 10);
+    brandCol->setSpacing(6);
+    brandTitle_ = new QLabel(QStringLiteral("SOUND BLASTER AE-7"));
+    brandTitle_->setObjectName(QStringLiteral("sbxCardTitle"));
+    modeBadge_ = new QLabel();
+    modeBadge_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+    capBadge_ = new QLabel();
+    capBadge_->setObjectName(QStringLiteral("sbxMuted"));
+    brandCol->addWidget(brandTitle_);
+    brandCol->addWidget(modeBadge_);
+    brandCol->addWidget(capBadge_);
+    col->addWidget(brand);
+
+    const std::array<const char*, 5> icons = {
+        "audio-speakers",
+        "view-media-equalizer",
+        "audio-headphones",
+        "audio-input-microphone",
+        "utilities-system-monitor",
+    };
+    auto* navGroup = new QButtonGroup(this);
+    navGroup->setExclusive(true);
+    for (int i = 0; i < 5; ++i) {
+        auto* btn = new QPushButton();
+        btn->setCheckable(true);
+        btn->setProperty("sbxNav", true);
+        btn->setIcon(QIcon::fromTheme(QString::fromLatin1(icons[i])));
+        navGroup->addButton(btn, i);
+        connect(btn, &QPushButton::clicked, this, [this, i]() {
+            stack_->setCurrentIndex(i);
+        });
+        navButtons_[i] = btn;
+        col->addWidget(btn);
+    }
+    navButtons_[0]->setChecked(true);
+
+    col->addStretch(1);
+
+    sidebarHwLbl_ = new QLabel();
+    sidebarHwLbl_->setObjectName(QStringLiteral("sbxMuted"));
+    sidebarHwLbl_->setWordWrap(true);
+    col->addWidget(sidebarHwLbl_);
+    return frame;
+}
+
+QWidget* MainWindow::buildFooter() {
+    auto* frame = new QFrame();
+    frame->setObjectName(QStringLiteral("sbxFooter"));
+    auto* row = new QHBoxLayout(frame);
+    row->setContentsMargins(14, 9, 14, 9);
+    row->setSpacing(10);
+
+    spkQuickBtn_ = new QPushButton();
+    hpQuickBtn_ = new QPushButton();
+    spkQuickBtn_->setCheckable(true);
+    hpQuickBtn_->setCheckable(true);
+    spkQuickBtn_->setProperty("sbxChip", true);
+    hpQuickBtn_->setProperty("sbxChip", true);
+    auto* outGroup = new QButtonGroup(this);
+    outGroup->addButton(spkQuickBtn_, 0);
+    outGroup->addButton(hpQuickBtn_, 1);
+    connect(spkQuickBtn_, &QPushButton::clicked, this, [this]() {
+        if (!syncing_) dispatchOp(QStringLiteral("OutputTarget"), 0);
+    });
+    connect(hpQuickBtn_, &QPushButton::clicked, this, [this]() {
+        if (!syncing_) dispatchOp(QStringLiteral("OutputTarget"), 1);
+    });
+
+    footerDirectLbl_ = new QLabel();
+    footerDirectSw_ = new QCheckBox();
+    connect(footerDirectSw_, &QCheckBox::toggled, this, [this](bool on) {
+        if (!syncing_) dispatchOp(QStringLiteral("DirectMode"), on);
+    });
+
+    footerMasterLbl_ = new QLabel();
+    footerMasterSw_ = new QCheckBox();
+    connect(footerMasterSw_, &QCheckBox::toggled, this, [this](bool on) {
+        if (!syncing_) dispatchOp(QStringLiteral("MasterMute"), on);
+    });
+
+    footerMasterSlider_ = new QSlider(Qt::Horizontal);
+    footerMasterSlider_->setRange(0, 99);
+    connect(footerMasterSlider_, &QSlider::valueChanged, this, [this](int val) {
+        if (!syncing_) dispatchOp(QStringLiteral("MasterVol"), val);
+    });
+    footerMasterVal_ = new QLabel(QStringLiteral("90%"));
+    footerMasterVal_->setMinimumWidth(46);
+
+    syncBtn_ = new QPushButton();
+    syncBtn_->setProperty("sbxChip", true);
+    connect(syncBtn_, &QPushButton::clicked, this, [this]() { rescanHardware(); });
+
+    row->addWidget(spkQuickBtn_);
+    row->addWidget(hpQuickBtn_);
+    row->addSpacing(8);
+    row->addWidget(footerDirectLbl_);
+    row->addWidget(footerDirectSw_);
+    row->addSpacing(8);
+    row->addWidget(footerMasterLbl_);
+    row->addWidget(footerMasterSw_);
+    row->addWidget(footerMasterSlider_, 1);
+    row->addWidget(footerMasterVal_);
+    row->addWidget(syncBtn_);
+    return frame;
+}
+
+MainWindow::FxCardRefs MainWindow::createFxCard(
+    QVBoxLayout* parent,
+    int minVal,
+    int maxVal,
+    const QString& suffix,
+    const std::function<void(bool)>& onToggle,
+    const std::function<void(int)>& onSlide) {
+    FxCardRefs refs;
+    refs.card = makeCard(false);
+    refs.bodyLayout = new QVBoxLayout(refs.card);
+    refs.bodyLayout->setContentsMargins(14, 12, 14, 12);
+    refs.bodyLayout->setSpacing(8);
+
+    auto* top = new QHBoxLayout();
+    auto* textCol = new QVBoxLayout();
+    textCol->setSpacing(2);
+    refs.title = new QLabel();
+    refs.title->setObjectName(QStringLiteral("sbxCardTitle"));
+    refs.desc = new QLabel();
+    refs.desc->setObjectName(QStringLiteral("sbxMuted"));
+    refs.desc->setWordWrap(true);
+    textCol->addWidget(refs.title);
+    textCol->addWidget(refs.desc);
+
+    refs.value = new QLabel();
+    refs.value->setObjectName(QStringLiteral("sbxValue"));
+    refs.value->setMinimumWidth(68);
+    refs.value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+
+    refs.toggle = new QCheckBox();
+    connect(refs.toggle, &QCheckBox::toggled, this, [this, onToggle](bool on) {
+        if (!syncing_) onToggle(on);
+    });
+
+    top->addLayout(textCol, 1);
+    top->addWidget(refs.value);
+    top->addWidget(refs.toggle);
+    refs.bodyLayout->addLayout(top);
+
+    refs.slider = new QSlider(Qt::Horizontal);
+    refs.slider->setRange(minVal, maxVal);
+    QLabel* valLbl = refs.value;
+    connect(refs.slider, &QSlider::valueChanged, this, [this, valLbl, suffix, onSlide](int v) {
+        valLbl->setText(QStringLiteral("%1 %2").arg(v).arg(suffix).trimmed());
+        if (!syncing_) onSlide(v);
+    });
+    refs.bodyLayout->addWidget(refs.slider);
+
+    parent->addWidget(refs.card);
+    return refs;
+}
+
+QWidget* MainWindow::buildSbxTab() {
+    auto* page = new QWidget();
+    page->setObjectName(QStringLiteral("sbxPageContent"));
+    auto* root = new QVBoxLayout(page);
+    root->setContentsMargins(16, 16, 16, 18);
+    root->setSpacing(12);
+
+    auto* hero = makeCard(true);
+    auto* heroRow = new QHBoxLayout(hero);
+    heroRow->setContentsMargins(14, 12, 14, 12);
+    auto* hText = new QVBoxLayout();
+    sbxTitle_ = new QLabel();
+    sbxTitle_->setObjectName(QStringLiteral("sbxSectionTitle"));
+    sbxDesc_ = new QLabel();
+    sbxDesc_->setObjectName(QStringLiteral("sbxMuted"));
+    sbxDesc_->setWordWrap(true);
+    hText->addWidget(sbxTitle_);
+    hText->addWidget(sbxDesc_);
+    sbxMasterSw_ = new QCheckBox();
+    connect(sbxMasterSw_, &QCheckBox::toggled, this, [this](bool on) {
+        if (!syncing_) dispatchOp(QStringLiteral("OutFxEnable"), on);
+    });
+    heroRow->addLayout(hText, 1);
+    heroRow->addWidget(sbxMasterSw_);
+    root->addWidget(hero);
+
+    auto* profCard = makeCard(false);
+    auto* profLayout = new QVBoxLayout(profCard);
+    profLayout->setContentsMargins(14, 12, 14, 12);
+    profLayout->setSpacing(10);
+    profHdr_ = new QLabel();
+    profHdr_->setObjectName(QStringLiteral("sbxCardTitle"));
+    profLayout->addWidget(profHdr_);
+
+    profGridHost_ = new QWidget();
+    profGrid_ = new QGridLayout(profGridHost_);
+    profGrid_->setContentsMargins(0, 0, 0, 0);
+    profGrid_->setSpacing(8);
+    profLayout->addWidget(profGridHost_);
+
+    auto* saveRow = new QHBoxLayout();
+    profNameEdit_ = new QLineEdit();
+    profSaveBtn_ = new QPushButton();
+    profSaveBtn_->setObjectName(QStringLiteral("sbxAccentBtn"));
+    connect(profSaveBtn_, &QPushButton::clicked, this, [this]() {
+        const QString name = profNameEdit_->text().trimmed();
+        if (name.isEmpty()) return;
+        OpOutcome out = core_.saveProfile(name);
+        if (out.ok) {
+            profNameEdit_->clear();
+            refreshProfiles();
+            statusBadge_->setText(tStr("sbx_profile_active"));
+        } else {
+            statusBadge_->setText(QStringLiteral("Error: ") + out.error);
+        }
+    });
+    saveRow->addWidget(profNameEdit_, 1);
+    saveRow->addWidget(profSaveBtn_);
+    profLayout->addLayout(saveRow);
+    root->addWidget(profCard);
+
+    sbxSurround_ = createFxCard(
+        root, 0, 100, QStringLiteral("%"),
+        [this](bool on) { dispatchOp(QStringLiteral("SurroundOn"), on); },
+        [this](int v) { dispatchOp(QStringLiteral("SurroundLevel"), v); });
+    sbxCrystalizer_ = createFxCard(
+        root, 0, 100, QStringLiteral("%"),
+        [this](bool on) { dispatchOp(QStringLiteral("CrystalizerOn"), on); },
+        [this](int v) { dispatchOp(QStringLiteral("CrystalizerLevel"), v); });
+
+    sbxXBass_ = createFxCard(
+        root, 0, 100, QStringLiteral("%"),
+        [this](bool on) { dispatchOp(QStringLiteral("XBassOn"), on); },
+        [this](int v) { dispatchOp(QStringLiteral("XBassLevel"), v); });
+    auto* xoverRow = new QHBoxLayout();
+    xoverLbl_ = new QLabel();
+    xoverLbl_->setObjectName(QStringLiteral("sbxMuted"));
+    xoverSlider_ = new QSlider(Qt::Horizontal);
+    xoverSlider_->setRange(1, 100);
+    xoverVal_ = new QLabel(QStringLiteral("80 Hz"));
+    xoverVal_->setObjectName(QStringLiteral("sbxValue"));
+    xoverVal_->setMinimumWidth(68);
+    xoverVal_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(xoverSlider_, &QSlider::valueChanged, this, [this](int step) {
+        xoverVal_->setText(QStringLiteral("%1 Hz").arg(step * 10));
+        if (!syncing_) dispatchOp(QStringLiteral("XBassXover"), step);
+    });
+    xoverRow->addWidget(xoverLbl_);
+    xoverRow->addWidget(xoverSlider_, 1);
+    xoverRow->addWidget(xoverVal_);
+    sbxXBass_.bodyLayout->addLayout(xoverRow);
+
+    sbxSmartVol_ = createFxCard(
+        root, 0, 100, QStringLiteral("%"),
+        [this](bool on) { dispatchOp(QStringLiteral("SmartVolOn"), on); },
+        [this](int v) { dispatchOp(QStringLiteral("SmartVolLevel"), v); });
+    auto* modeRow = new QHBoxLayout();
+    smartModeLbl_ = new QLabel();
+    smartModeLbl_->setObjectName(QStringLiteral("sbxMuted"));
+    smartModeCombo_ = new QComboBox();
+    connect(smartModeCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (!syncing_ && idx >= 0) dispatchOp(QStringLiteral("SmartVolMode"), idx);
+    });
+    modeRow->addWidget(smartModeLbl_);
+    modeRow->addWidget(smartModeCombo_);
+    modeRow->addStretch(1);
+    sbxSmartVol_.bodyLayout->addLayout(modeRow);
+
+    sbxDialog_ = createFxCard(
+        root, 0, 100, QStringLiteral("%"),
+        [this](bool on) { dispatchOp(QStringLiteral("DialogPlusOn"), on); },
+        [this](int v) { dispatchOp(QStringLiteral("DialogPlusLevel"), v); });
+
+    root->addStretch(1);
+    return wrapScrollPage(page);
+}
+
+QWidget* MainWindow::buildEqTab() {
+    auto* page = new QWidget();
+    page->setObjectName(QStringLiteral("sbxPageContent"));
+    auto* root = new QVBoxLayout(page);
+    root->setContentsMargins(16, 16, 16, 18);
+    root->setSpacing(12);
+
+    auto* hero = makeCard(true);
+    auto* hRow = new QHBoxLayout(hero);
+    hRow->setContentsMargins(14, 12, 14, 12);
+    auto* tCol = new QVBoxLayout();
+    eqTitle_ = new QLabel();
+    eqTitle_->setObjectName(QStringLiteral("sbxSectionTitle"));
+    eqDesc_ = new QLabel();
+    eqDesc_->setObjectName(QStringLiteral("sbxMuted"));
+    eqDesc_->setWordWrap(true);
+    tCol->addWidget(eqTitle_);
+    tCol->addWidget(eqDesc_);
+
+    eqPresetCombo_ = new QComboBox();
+    connect(eqPresetCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (!syncing_ && idx >= 0) dispatchOp(QStringLiteral("EqPreset"), idx);
+    });
+    eqResetBtn_ = new QPushButton();
+    eqResetBtn_->setProperty("sbxChip", true);
+    connect(eqResetBtn_, &QPushButton::clicked, this, [this]() {
+        bool hasPreamp = lastPayload_.value(QStringLiteral("state"))
+                             .toObject()
+                             .value(QStringLiteral("caps"))
+                             .toObject()
+                             .value(QStringLiteral("has_eq_preamp"))
+                             .toBool();
+        if (hasPreamp) {
+            dispatchOp(QStringLiteral("EqPreampDb"), 0);
+        }
+        for (int i = 0; i < 10; ++i) {
+            dispatchPair(QStringLiteral("EqBandDb"), i, 0);
+        }
+    });
+    eqMasterSw_ = new QCheckBox();
+    connect(eqMasterSw_, &QCheckBox::toggled, this, [this](bool on) {
+        if (!syncing_) dispatchOp(QStringLiteral("EqOn"), on);
+    });
+
+    hRow->addLayout(tCol, 1);
+    hRow->addWidget(eqPresetCombo_);
+    hRow->addWidget(eqResetBtn_);
+    hRow->addWidget(eqMasterSw_);
+    root->addWidget(hero);
+
+    auto* curveCard = makeCard(false);
+    auto* curveLayout = new QVBoxLayout(curveCard);
+    curveLayout->setContentsMargins(12, 12, 12, 12);
+    eqCurve_ = new EqCurveWidget();
+    curveLayout->addWidget(eqCurve_);
+    root->addWidget(curveCard);
+
+    auto* slidersCard = makeCard(false);
+    auto* sLayout = new QVBoxLayout(slidersCard);
+    sLayout->setContentsMargins(14, 12, 14, 12);
+    sLayout->setSpacing(10);
+
+    eqPreampHint_ = new QLabel();
+    eqPreampHint_->setObjectName(QStringLiteral("sbxMuted"));
+    eqPreampHint_->setWordWrap(true);
+    sLayout->addWidget(eqPreampHint_);
+
+    auto* bandsRow = new QHBoxLayout();
+    bandsRow->setSpacing(8);
+
+    auto makeSliderCol = [this](QLabel*& valLbl, QSlider*& slider, QLabel*& nameLbl) {
+        auto* col = new QVBoxLayout();
+        col->setSpacing(4);
+        valLbl = new QLabel(QStringLiteral("0 dB"));
+        valLbl->setObjectName(QStringLiteral("sbxValue"));
+        valLbl->setAlignment(Qt::AlignHCenter);
+        slider = new QSlider(Qt::Vertical);
+        slider->setRange(-24, 24);
+        slider->setMinimumHeight(210);
+        slider->setTickPosition(QSlider::TicksBothSides);
+        slider->setTickInterval(12);
+        nameLbl = new QLabel();
+        nameLbl->setObjectName(QStringLiteral("sbxMuted"));
+        nameLbl->setAlignment(Qt::AlignHCenter);
+        col->addWidget(valLbl);
+        col->addWidget(slider, 1, Qt::AlignHCenter);
+        col->addWidget(nameLbl);
+        return col;
+    };
+
+    bandsRow->addLayout(makeSliderCol(eqPreampVal_, eqPreampSlider_, eqPreampLbl_), 1);
+    connect(eqPreampSlider_, &QSlider::valueChanged, this, [this](int db) {
+        eqPreampVal_->setText(formatSignedDb(db));
+        if (!syncing_) dispatchOp(QStringLiteral("EqPreampDb"), db);
+        redrawEqCurve();
+    });
+
+    for (int i = 0; i < 10; ++i) {
+        bandsRow->addLayout(makeSliderCol(eqBandVals_[i], eqBandSliders_[i], eqBandLabels_[i]), 1);
+        connect(eqBandSliders_[i], &QSlider::valueChanged, this, [this, i](int db) {
+            eqBandVals_[i]->setText(formatSignedDb(db));
+            if (!syncing_) dispatchPair(QStringLiteral("EqBandDb"), i, db);
+            redrawEqCurve();
+        });
+    }
+
+    sLayout->addLayout(bandsRow);
+    root->addWidget(slidersCard);
+    root->addStretch(1);
+    return wrapScrollPage(page);
+}
+
+QLabel* MainWindow::addFormCombo(QGridLayout* grid, int row, QComboBox* combo, const QString& opName) {
+    auto* lbl = new QLabel();
+    grid->addWidget(lbl, row, 0);
+    grid->addWidget(combo, row, 1);
+    connect(combo, &QComboBox::currentIndexChanged, this, [this, opName](int idx) {
+        if (!syncing_ && idx >= 0) dispatchOp(opName, idx);
+    });
+    return lbl;
+}
+
+QLabel* MainWindow::addFormToggle(QGridLayout* grid, int row, QCheckBox* check, const QString& opName) {
+    auto* lbl = new QLabel();
+    grid->addWidget(lbl, row, 0);
+    grid->addWidget(check, row, 1, Qt::AlignLeft);
+    connect(check, &QCheckBox::toggled, this, [this, opName](bool on) {
+        if (!syncing_) dispatchOp(opName, on);
+    });
+    return lbl;
+}
+
+QWidget* MainWindow::buildPlaybackTab() {
+    auto* page = new QWidget();
+    page->setObjectName(QStringLiteral("sbxPageContent"));
+    auto* root = new QVBoxLayout(page);
+    root->setContentsMargins(16, 16, 16, 18);
+    root->setSpacing(12);
+
+    auto* routeCard = makeCard(true);
+    auto* routeLayout = new QVBoxLayout(routeCard);
+    routeLayout->setContentsMargins(14, 12, 14, 12);
+    routeLayout->setSpacing(10);
+    pbHdr_ = new QLabel();
+    pbHdr_->setObjectName(QStringLiteral("sbxSectionTitle"));
+    routeLayout->addWidget(pbHdr_);
+
+    auto* rGrid = new QGridLayout();
+    rGrid->setColumnStretch(0, 1);
+    pbOutputCombo_ = new QComboBox();
+    pbAutoDetectSw_ = new QCheckBox();
+    pbDirectSw_ = new QCheckBox();
+    pbHpGainCombo_ = new QComboBox();
+    pbFilterCombo_ = new QComboBox();
+    pbLblOutput_ = addFormCombo(rGrid, 0, pbOutputCombo_, QStringLiteral("OutputTarget"));
+    pbLblAutoDetect_ = addFormToggle(rGrid, 1, pbAutoDetectSw_, QStringLiteral("HpAutoDetect"));
+    pbLblDirect_ = addFormToggle(rGrid, 2, pbDirectSw_, QStringLiteral("DirectMode"));
+    pbLblHpGain_ = addFormCombo(rGrid, 3, pbHpGainCombo_, QStringLiteral("HeadphoneGain"));
+    pbLblFilter_ = addFormCombo(rGrid, 4, pbFilterCombo_, QStringLiteral("SoundFilter"));
+    routeLayout->addLayout(rGrid);
+
+    auto* testRow = new QHBoxLayout();
+    pbTestBtn_ = new QPushButton();
+    pbTestBtn_->setObjectName(QStringLiteral("sbxAccentBtn"));
+    pbTestStatus_ = new QLabel();
+    pbTestStatus_->setObjectName(QStringLiteral("sbxMuted"));
+    connect(pbTestBtn_, &QPushButton::clicked, this, [this]() {
+        QJsonObject stateObj = lastPayload_.value(QStringLiteral("state")).toObject();
+        if (stateObj.value(QStringLiteral("is_demo")).toBool()) {
+            pbTestStatus_->setText(tStr("pb_test_demo"));
+            return;
+        }
+        int cardIdx = stateObj.value(QStringLiteral("card_index")).toInt(0);
+        QString dev = QStringLiteral("plughw:%1,0").arg(cardIdx);
+        bool started = QProcess::startDetached(
+            QStringLiteral("speaker-test"),
+            {QStringLiteral("-D"), dev, QStringLiteral("-c"), QStringLiteral("2"),
+             QStringLiteral("-l"), QStringLiteral("1"), QStringLiteral("-t"), QStringLiteral("wav")});
+        pbTestStatus_->setText(
+            started ? QStringLiteral("%1 %2...").arg(tStr("pb_test_playing"), dev)
+                    : QStringLiteral("speaker-test failed to start"));
+    });
+    testRow->addWidget(pbTestBtn_);
+    testRow->addWidget(pbTestStatus_, 1);
+    routeLayout->addLayout(testRow);
+    root->addWidget(routeCard);
+
+    auto* spkCard = makeCard(false);
+    auto* spkLayout = new QVBoxLayout(spkCard);
+    spkLayout->setContentsMargins(14, 12, 14, 12);
+    spkLayout->setSpacing(10);
+    pbSpkHdr_ = new QLabel();
+    pbSpkHdr_->setObjectName(QStringLiteral("sbxCardTitle"));
+    spkLayout->addWidget(pbSpkHdr_);
+
+    auto* spkGrid = new QGridLayout();
+    spkGrid->setColumnStretch(0, 1);
+    pbSpkCfgCombo_ = new QComboBox();
+    pbFullFrontSw_ = new QCheckBox();
+    pbFullRearSw_ = new QCheckBox();
+    pbBassRedirSw_ = new QCheckBox();
+    pbLblSpkCfg_ = addFormCombo(spkGrid, 0, pbSpkCfgCombo_, QStringLiteral("SpeakerCfg"));
+    pbLblFullFront_ = addFormToggle(spkGrid, 1, pbFullFrontSw_, QStringLiteral("FullRangeFront"));
+    pbLblFullRear_ = addFormToggle(spkGrid, 2, pbFullRearSw_, QStringLiteral("FullRangeRear"));
+    pbLblBassRedir_ = addFormToggle(spkGrid, 3, pbBassRedirSw_, QStringLiteral("BassRedirection"));
+    spkLayout->addLayout(spkGrid);
+
+    auto* bxRow = new QHBoxLayout();
+    pbBassXoverLbl_ = new QLabel();
+    pbBassXoverLbl_->setMinimumWidth(190);
+    pbBassXoverSlider_ = new QSlider(Qt::Horizontal);
+    pbBassXoverSlider_->setRange(1, 100);
+    pbBassXoverVal_ = new QLabel(QStringLiteral("80 Hz"));
+    pbBassXoverVal_->setObjectName(QStringLiteral("sbxValue"));
+    pbBassXoverVal_->setMinimumWidth(68);
+    pbBassXoverVal_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(pbBassXoverSlider_, &QSlider::valueChanged, this, [this](int step) {
+        pbBassXoverVal_->setText(QStringLiteral("%1 Hz").arg(step * 10));
+        if (!syncing_) dispatchOp(QStringLiteral("BassRedirectionXover"), step);
+    });
+    bxRow->addWidget(pbBassXoverLbl_);
+    bxRow->addWidget(pbBassXoverSlider_, 1);
+    bxRow->addWidget(pbBassXoverVal_);
+    spkLayout->addLayout(bxRow);
+
+    auto* sgRow = new QHBoxLayout();
+    pbSubGainLbl_ = new QLabel();
+    pbSubGainLbl_->setMinimumWidth(190);
+    pbSubGainSlider_ = new QSlider(Qt::Horizontal);
+    pbSubGainSlider_->setRange(-24, 24);
+    pbSubGainVal_ = new QLabel(QStringLiteral("0 dB"));
+    pbSubGainVal_->setObjectName(QStringLiteral("sbxValue"));
+    pbSubGainVal_->setMinimumWidth(68);
+    pbSubGainVal_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(pbSubGainSlider_, &QSlider::valueChanged, this, [this](int db) {
+        pbSubGainVal_->setText(formatSignedDb(db));
+        if (!syncing_) dispatchOp(QStringLiteral("BassRedirectionSubGainDb"), db);
+    });
+    sgRow->addWidget(pbSubGainLbl_);
+    sgRow->addWidget(pbSubGainSlider_, 1);
+    sgRow->addWidget(pbSubGainVal_);
+    spkLayout->addLayout(sgRow);
+    root->addWidget(spkCard);
+
+    auto* calCard = makeCard(false);
+    auto* calLayout = new QVBoxLayout(calCard);
+    calLayout->setContentsMargins(14, 12, 14, 12);
+    calLayout->setSpacing(8);
+    pbCalHdr_ = new QLabel();
+    pbCalHdr_->setObjectName(QStringLiteral("sbxCardTitle"));
+    pbCalHint_ = new QLabel();
+    pbCalHint_->setObjectName(QStringLiteral("sbxMuted"));
+    pbCalHint_->setWordWrap(true);
+    calLayout->addWidget(pbCalHdr_);
+    calLayout->addWidget(pbCalHint_);
+
+    auto* calGrid = new QGridLayout();
+    calGrid->setColumnStretch(1, 1);
+    calGrid->setColumnStretch(3, 1);
+    pbCalColCh_ = new QLabel();
+    pbCalColCh_->setObjectName(QStringLiteral("sbxMuted"));
+    pbCalColGain_ = new QLabel();
+    pbCalColGain_->setObjectName(QStringLiteral("sbxMuted"));
+    pbCalColDelay_ = new QLabel();
+    pbCalColDelay_->setObjectName(QStringLiteral("sbxMuted"));
+    calGrid->addWidget(pbCalColCh_, 0, 0);
+    calGrid->addWidget(pbCalColGain_, 0, 1, 1, 2);
+    calGrid->addWidget(pbCalColDelay_, 0, 3, 1, 2);
+
+    for (int i = 0; i < 6; ++i) {
+        pbCalChLabels_[i] = new QLabel();
+        pbCalGainSliders_[i] = new QSlider(Qt::Horizontal);
+        pbCalGainSliders_[i]->setRange(-24, 24);
+        pbCalGainVals_[i] = new QLabel(QStringLiteral("0 dB"));
+        pbCalGainVals_[i]->setObjectName(QStringLiteral("sbxValue"));
+        pbCalGainVals_[i]->setMinimumWidth(52);
+        connect(pbCalGainSliders_[i], &QSlider::valueChanged, this, [this, i](int db) {
+            pbCalGainVals_[i]->setText(formatSignedDb(db));
+            if (!syncing_) dispatchPair(QStringLiteral("SpkCalVolDb"), i, db);
+        });
+
+        pbCalDelaySliders_[i] = new QSlider(Qt::Horizontal);
+        pbCalDelaySliders_[i]->setRange(0, 25);
+        pbCalDelayVals_[i] = new QLabel(QStringLiteral("0 ms"));
+        pbCalDelayVals_[i]->setObjectName(QStringLiteral("sbxValue"));
+        pbCalDelayVals_[i]->setMinimumWidth(48);
+        connect(pbCalDelaySliders_[i], &QSlider::valueChanged, this, [this, i](int ms) {
+            pbCalDelayVals_[i]->setText(QStringLiteral("%1 ms").arg(ms));
+            if (!syncing_) dispatchPair(QStringLiteral("SpkCalDelayMs"), i, ms);
+        });
+
+        calGrid->addWidget(pbCalChLabels_[i], i + 1, 0);
+        calGrid->addWidget(pbCalGainSliders_[i], i + 1, 1);
+        calGrid->addWidget(pbCalGainVals_[i], i + 1, 2);
+        calGrid->addWidget(pbCalDelaySliders_[i], i + 1, 3);
+        calGrid->addWidget(pbCalDelayVals_[i], i + 1, 4);
+    }
+    calLayout->addLayout(calGrid);
+    root->addWidget(calCard);
+    root->addStretch(1);
+    return wrapScrollPage(page);
+}
+
+QWidget* MainWindow::buildRecordingTab() {
+    auto* page = new QWidget();
+    page->setObjectName(QStringLiteral("sbxPageContent"));
+    auto* root = new QVBoxLayout(page);
+    root->setContentsMargins(16, 16, 16, 18);
+    root->setSpacing(12);
+
+    auto* hero = makeCard(true);
+    auto* hRow = new QHBoxLayout(hero);
+    hRow->setContentsMargins(14, 12, 14, 12);
+    auto* tCol = new QVBoxLayout();
+    recTitle_ = new QLabel();
+    recTitle_->setObjectName(QStringLiteral("sbxSectionTitle"));
+    recDesc_ = new QLabel();
+    recDesc_->setObjectName(QStringLiteral("sbxMuted"));
+    recDesc_->setWordWrap(true);
+    tCol->addWidget(recTitle_);
+    tCol->addWidget(recDesc_);
+    recMasterSw_ = new QCheckBox();
+    connect(recMasterSw_, &QCheckBox::toggled, this, [this](bool on) {
+        if (!syncing_) dispatchOp(QStringLiteral("InFxEnable"), on);
+    });
+    hRow->addLayout(tCol, 1);
+    hRow->addWidget(recMasterSw_);
+    root->addWidget(hero);
+
+    auto* micCard = makeCard(false);
+    auto* micLayout = new QVBoxLayout(micCard);
+    micLayout->setContentsMargins(14, 12, 14, 12);
+    micLayout->setSpacing(10);
+    auto* mGrid = new QGridLayout();
+    mGrid->setColumnStretch(0, 1);
+    recSrcCombo_ = new QComboBox();
+    recBoostCombo_ = new QComboBox();
+    recCapSw_ = new QCheckBox();
+    recLblSrc_ = addFormCombo(mGrid, 0, recSrcCombo_, QStringLiteral("InputSource"));
+    recLblBoost_ = addFormCombo(mGrid, 1, recBoostCombo_, QStringLiteral("MicBoost"));
+    recLblCapEn_ = addFormToggle(mGrid, 2, recCapSw_, QStringLiteral("CaptureMute"));
+    micLayout->addLayout(mGrid);
+
+    auto* vRow = new QHBoxLayout();
+    recCapVolLbl_ = new QLabel();
+    recCapVolLbl_->setMinimumWidth(160);
+    recCapVolSlider_ = new QSlider(Qt::Horizontal);
+    recCapVolSlider_->setRange(0, 99);
+    recCapVolVal_ = new QLabel(QStringLiteral("80"));
+    recCapVolVal_->setObjectName(QStringLiteral("sbxValue"));
+    recCapVolVal_->setMinimumWidth(48);
+    recCapVolVal_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(recCapVolSlider_, &QSlider::valueChanged, this, [this](int v) {
+        recCapVolVal_->setText(QString::number(v));
+        if (!syncing_) dispatchOp(QStringLiteral("CaptureVol"), v);
+    });
+    vRow->addWidget(recCapVolLbl_);
+    vRow->addWidget(recCapVolSlider_, 1);
+    vRow->addWidget(recCapVolVal_);
+    micLayout->addLayout(vRow);
+    root->addWidget(micCard);
+
+    recNr_ = createFxCard(
+        root, 0, 100, QStringLiteral("%"),
+        [this](bool on) { dispatchOp(QStringLiteral("NrOn"), on); },
+        [this](int v) { dispatchOp(QStringLiteral("NrLevel"), v); });
+    recSvm_ = createFxCard(
+        root, 0, 100, QStringLiteral("%"),
+        [this](bool on) { dispatchOp(QStringLiteral("MicSvmOn"), on); },
+        [this](int v) { dispatchOp(QStringLiteral("MicSvmLevel"), v); });
+    recVf_ = createFxCard(
+        root, 20, 180, QStringLiteral("deg"),
+        [this](bool on) { dispatchOp(QStringLiteral("VoiceFocusOn"), on); },
+        [this](int v) { dispatchOp(QStringLiteral("VoiceFocusAngle"), v); });
+
+    auto* vfxCard = makeCard(false);
+    auto* vfxLayout = new QVBoxLayout(vfxCard);
+    vfxLayout->setContentsMargins(14, 12, 14, 12);
+    vfxLayout->setSpacing(10);
+
+    auto* aecRow = new QHBoxLayout();
+    auto* aecCol = new QVBoxLayout();
+    recAecLbl_ = new QLabel();
+    recAecLbl_->setObjectName(QStringLiteral("sbxCardTitle"));
+    recAecHint_ = new QLabel();
+    recAecHint_->setObjectName(QStringLiteral("sbxMuted"));
+    recAecHint_->setWordWrap(true);
+    aecCol->addWidget(recAecLbl_);
+    aecCol->addWidget(recAecHint_);
+    recAecSw_ = new QCheckBox();
+    connect(recAecSw_, &QCheckBox::toggled, this, [this](bool on) {
+        if (!syncing_) dispatchOp(QStringLiteral("EchoCancelOn"), on);
+    });
+    aecRow->addLayout(aecCol, 1);
+    aecRow->addWidget(recAecSw_);
+    vfxLayout->addLayout(aecRow);
+
+    auto* morphRow = new QHBoxLayout();
+    recVoiceFxLbl_ = new QLabel();
+    recVoiceFxLbl_->setObjectName(QStringLiteral("sbxCardTitle"));
+    recVoiceFxCombo_ = new QComboBox();
+    connect(recVoiceFxCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (!syncing_ && idx >= 0) dispatchOp(QStringLiteral("VoiceFxPreset"), idx);
+    });
+    morphRow->addWidget(recVoiceFxLbl_, 1);
+    morphRow->addWidget(recVoiceFxCombo_);
+    vfxLayout->addLayout(morphRow);
+
+    root->addWidget(vfxCard);
+    root->addStretch(1);
+    return wrapScrollPage(page);
+}
+
+MainWindow::MixerRowRefs MainWindow::createMixerRow(
+    QVBoxLayout* parent,
+    const QString& muteOp,
+    const QString& volOp) {
+    MixerRowRefs r;
+    auto* row = new QHBoxLayout();
+    row->setSpacing(10);
+    r.label = new QLabel();
+    r.label->setMinimumWidth(185);
+    r.slider = new QSlider(Qt::Horizontal);
+    r.slider->setRange(0, 99);
+    r.value = new QLabel(QStringLiteral("90"));
+    r.value->setObjectName(QStringLiteral("sbxValue"));
+    r.value->setMinimumWidth(36);
+    r.value->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    r.unmute = new QCheckBox();
+
+    connect(r.slider, &QSlider::valueChanged, this, [this, r, volOp](int v) {
+        r.value->setText(QString::number(v));
+        if (!syncing_) dispatchOp(volOp, v);
+    });
+    connect(r.unmute, &QCheckBox::toggled, this, [this, muteOp](bool on) {
+        if (!syncing_) dispatchOp(muteOp, on);
+    });
+
+    row->addWidget(r.label);
+    row->addWidget(r.slider, 1);
+    row->addWidget(r.value);
+    row->addWidget(r.unmute);
+    parent->addLayout(row);
+    return r;
+}
+
+QWidget* MainWindow::buildMixerTab() {
+    auto* page = new QWidget();
+    page->setObjectName(QStringLiteral("sbxPageContent"));
+    auto* root = new QVBoxLayout(page);
+    root->setContentsMargins(16, 16, 16, 18);
+    root->setSpacing(12);
+
+    auto* mixCard = makeCard(true);
+    auto* mixLayout = new QVBoxLayout(mixCard);
+    mixLayout->setContentsMargins(14, 12, 14, 12);
+    mixLayout->setSpacing(8);
+    mixHdr_ = new QLabel();
+    mixHdr_->setObjectName(QStringLiteral("sbxSectionTitle"));
+    mixLayout->addWidget(mixHdr_);
+
+    mixFront_ = createMixerRow(mixLayout, QStringLiteral("FrontMute"), QStringLiteral("FrontVol"));
+    mixSurround_ = createMixerRow(mixLayout, QStringLiteral("SurroundChMute"), QStringLiteral("SurroundChVol"));
+    mixCenter_ = createMixerRow(mixLayout, QStringLiteral("CenterMute"), QStringLiteral("CenterVol"));
+    mixLfe_ = createMixerRow(mixLayout, QStringLiteral("LfeMute"), QStringLiteral("LfeVol"));
+    mixWuh_ = createMixerRow(mixLayout, QStringLiteral("WuhMute"), QStringLiteral("WuhVol"));
+    root->addWidget(mixCard);
+
+    auto* diagCard = makeCard(false);
+    auto* diagLayout = new QVBoxLayout(diagCard);
+    diagLayout->setContentsMargins(14, 12, 14, 12);
+    diagLayout->setSpacing(8);
+    auto* dTop = new QHBoxLayout();
+    diagHdr_ = new QLabel();
+    diagHdr_->setObjectName(QStringLiteral("sbxCardTitle"));
+    diagRescanBtn_ = new QPushButton();
+    diagRescanBtn_->setProperty("sbxChip", true);
+    connect(diagRescanBtn_, &QPushButton::clicked, this, [this]() { rescanHardware(); });
+    dTop->addWidget(diagHdr_, 1);
+    dTop->addWidget(diagRescanBtn_);
+    diagLayout->addLayout(dTop);
+
+    diagListHost_ = new QWidget();
+    diagListLayout_ = new QVBoxLayout(diagListHost_);
+    diagListLayout_->setContentsMargins(0, 0, 0, 0);
+    diagListLayout_->setSpacing(8);
+    diagLayout->addWidget(diagListHost_);
+    root->addWidget(diagCard);
+
+    auto* rawCard = makeCard(false);
+    auto* rawLayout = new QVBoxLayout(rawCard);
+    rawLayout->setContentsMargins(14, 12, 14, 12);
+    rawLayout->setSpacing(8);
+    auto* rTop = new QHBoxLayout();
+    rawHdr_ = new QLabel();
+    rawHdr_->setObjectName(QStringLiteral("sbxCardTitle"));
+    rawReloadBtn_ = new QPushButton();
+    rawReloadBtn_->setProperty("sbxChip", true);
+    connect(rawReloadBtn_, &QPushButton::clicked, this, [this]() {
+        refreshDiagnosticsAndRaw(lastPayload_.value(QStringLiteral("state")).toObject());
+    });
+    rTop->addWidget(rawHdr_, 1);
+    rTop->addWidget(rawReloadBtn_);
+    rawLayout->addLayout(rTop);
+
+    rawListHost_ = new QWidget();
+    rawListLayout_ = new QVBoxLayout(rawListHost_);
+    rawListLayout_->setContentsMargins(0, 0, 0, 0);
+    rawListLayout_->setSpacing(4);
+    rawLayout->addWidget(rawListHost_);
+    root->addWidget(rawCard);
+
+    root->addStretch(1);
+    return wrapScrollPage(page);
+}
+
+QString MainWindow::tStr(const char* key) const {
+    return i18n_.value(QString::fromLatin1(key)).toString();
+}
+
+QStringList MainWindow::tList(const char* key) const {
+    QStringList list;
+    const QJsonArray arr = i18n_.value(QString::fromLatin1(key)).toArray();
+    for (const QJsonValue& v : arr) {
+        list.append(v.toString());
+    }
+    return list;
+}
+
+void MainWindow::setComboItems(QComboBox* box, const QStringList& items, int selectedIdx) {
+    QSignalBlocker blocker(box);
+    box->clear();
+    box->addItems(items);
+    if (selectedIdx >= 0 && selectedIdx < items.size()) {
+        box->setCurrentIndex(selectedIdx);
+    }
+}
+
+void MainWindow::dispatchOp(const QString& opName, const QJsonValue& value) {
+    OpOutcome out = core_.applyOp(opName, value);
+    statusBadge_->setText(out.ok ? tStr("status_applied")
+                                 : QStringLiteral("Error: ") + out.error);
+    syncUi();
+}
+
+void MainWindow::dispatchPair(const QString& opName, int index, qint64 value) {
+    OpOutcome out = core_.applyOpPair(opName, index, value);
+    statusBadge_->setText(out.ok ? tStr("status_applied")
+                                 : QStringLiteral("Error: ") + out.error);
+    syncUi();
+}
+
+void MainWindow::rescanHardware() {
+    core_.rescan();
+    statusBadge_->setText(tStr("status_rescanned"));
+    syncUi();
+}
+
+bool MainWindow::detectSystemDark() const {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    if (const auto* hints = QGuiApplication::styleHints()) {
+        if (hints->colorScheme() == Qt::ColorScheme::Dark) return true;
+        if (hints->colorScheme() == Qt::ColorScheme::Light) return false;
+    }
+#endif
+    return systemPalette_.color(QPalette::Window).lightness() < 128;
+}
+
+void MainWindow::applyTheme(const QString& themePref) {
+    themePref_ = themePref;
+    if (themePref_ == QLatin1String("Dark")) {
+        isDark_ = true;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        if (auto* hints = QGuiApplication::styleHints()) hints->setColorScheme(Qt::ColorScheme::Dark);
+#endif
+        qApp->setPalette(buildThemePalette(true));
+    } else if (themePref_ == QLatin1String("Light")) {
+        isDark_ = false;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        if (auto* hints = QGuiApplication::styleHints()) hints->setColorScheme(Qt::ColorScheme::Light);
+#endif
+        qApp->setPalette(buildThemePalette(false));
+    } else {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+        if (auto* hints = QGuiApplication::styleHints()) hints->unsetColorScheme();
+#endif
+        qApp->setPalette(systemPalette_);
+        isDark_ = detectSystemDark();
+    }
+
+    setStyleSheet(buildWindowStyleSheet(isDark_));
+    syncUi();
+}
+
+void MainWindow::applyLang(const QString& langCode) {
+    langCode_ = langCode;
+    i18n_ = core_.i18n(langCode_);
+    lastPayload_ = core_.statePayload();
+    const QJsonObject s = lastPayload_.value(QStringLiteral("state")).toObject();
+
+    {
+        QSignalBlocker bEn(btnEn_), bRu(btnRu_);
+        btnRu_->setChecked(langCode_ == QLatin1String("Ru"));
+        btnEn_->setChecked(langCode_ != QLatin1String("Ru"));
+    }
+
+    setWindowTitle(QStringLiteral("%1 — AE-7 (KDE Plasma 6)").arg(tStr("app_title")));
+    hdrTitle_->setText(tStr("app_title"));
+    hdrSubtitle_->setText(tStr("app_subtitle"));
+    statusBadge_->setText(tStr("status_ready"));
+    statusBadge_->setStyleSheet(badgeStyle(QStringLiteral("Info"), isDark_));
+
+    themeLbl_->setText(tStr("theme_label"));
+    int tIdx = (themePref_ == QLatin1String("Dark")) ? 1 : (themePref_ == QLatin1String("Light") ? 2 : 0);
+    setComboItems(themeCombo_, {tStr("theme_system"), tStr("theme_dark"), tStr("theme_light")}, tIdx);
+
+    const std::array<const char*, 5> navKeys = {"nav_sbx", "nav_eq", "nav_playback", "nav_recording", "nav_mixer"};
+    for (int i = 0; i < 5; ++i) {
+        navButtons_[i]->setText(QStringLiteral("  ") + tStr(navKeys[i]));
+    }
+
+    spkQuickBtn_->setText(tStr("footer_speakers"));
+    hpQuickBtn_->setText(tStr("footer_headphones"));
+    footerDirectLbl_->setText(tStr("footer_direct_mode"));
+    footerMasterLbl_->setText(tStr("footer_master"));
+    syncBtn_->setText(tStr("footer_sync"));
+
+    // SBX tab
+    sbxTitle_->setText(tStr("sbx_title"));
+    sbxDesc_->setText(tStr("sbx_desc"));
+    sbxMasterSw_->setText(tStr("sbx_engine_toggle"));
+    profHdr_->setText(tStr("sbx_profiles"));
+    profNameEdit_->setPlaceholderText(tStr("sbx_profile_placeholder"));
+    profSaveBtn_->setText(tStr("sbx_save_profile"));
+    sbxSurround_.title->setText(tStr("fx_surround"));
+    sbxSurround_.desc->setText(tStr("fx_surround_desc"));
+    sbxCrystalizer_.title->setText(tStr("fx_crystalizer"));
+    sbxCrystalizer_.desc->setText(tStr("fx_crystalizer_desc"));
+    sbxXBass_.title->setText(tStr("fx_xbass"));
+    sbxXBass_.desc->setText(tStr("fx_xbass_desc"));
+    xoverLbl_->setText(tStr("fx_xbass_xover"));
+    sbxSmartVol_.title->setText(tStr("fx_smart_vol"));
+    sbxSmartVol_.desc->setText(tStr("fx_smart_vol_desc"));
+    smartModeLbl_->setText(tStr("fx_smart_vol_mode"));
+    setComboItems(smartModeCombo_, tList("smart_vol_modes"), s.value(QStringLiteral("smart_vol_mode")).toInt());
+    sbxDialog_.title->setText(tStr("fx_dialog_plus"));
+    sbxDialog_.desc->setText(tStr("fx_dialog_plus_desc"));
+    refreshProfiles();
+
+    // EQ tab
+    eqTitle_->setText(tStr("eq_title"));
+    eqDesc_->setText(tStr("eq_desc"));
+    eqResetBtn_->setText(tStr("eq_reset_flat"));
+    eqPreampLbl_->setText(tStr("eq_preamp"));
+    setComboItems(eqPresetCombo_, tList("eq_presets"), s.value(QStringLiteral("eq_preset")).toInt());
+
+    // Playback tab
+    pbHdr_->setText(tStr("pb_title"));
+    pbLblOutput_->setText(tStr("pb_active_output"));
+    pbLblAutoDetect_->setText(tStr("pb_auto_detect"));
+    pbLblDirect_->setText(tStr("pb_direct_mode"));
+    pbLblHpGain_->setText(tStr("pb_hp_gain"));
+    pbLblFilter_->setText(tStr("pb_dac_filter"));
+    pbTestBtn_->setText(tStr("pb_test_btn"));
+    setComboItems(pbOutputCombo_, tList("output_targets"), s.value(QStringLiteral("output_target")).toInt());
+    setComboItems(pbHpGainCombo_, tList("hp_gains"), s.value(QStringLiteral("headphone_gain")).toInt());
+    setComboItems(pbFilterCombo_, tList("dac_filters"), s.value(QStringLiteral("sound_filter")).toInt());
+
+    QStringList spkCfgs;
+    for (const QJsonValue& v : lastPayload_.value(QStringLiteral("speaker_configs")).toArray()) {
+        spkCfgs.append(v.toString());
+    }
+    setComboItems(pbSpkCfgCombo_, spkCfgs, s.value(QStringLiteral("speaker_cfg")).toInt());
+
+    pbSpkHdr_->setText(tStr("pb_spk_title"));
+    pbLblSpkCfg_->setText(tStr("pb_spk_cfg"));
+    pbLblFullFront_->setText(tStr("pb_full_front"));
+    pbLblFullRear_->setText(tStr("pb_full_rear"));
+    pbLblBassRedir_->setText(tStr("pb_bass_redir"));
+    pbBassXoverLbl_->setText(tStr("pb_bass_xover"));
+    pbSubGainLbl_->setText(tStr("pb_sub_gain"));
+    pbCalHdr_->setText(tStr("pb_cal_title"));
+    pbCalColCh_->setText(tStr("pb_cal_ch"));
+    pbCalColGain_->setText(tStr("pb_cal_gain"));
+    pbCalColDelay_->setText(tStr("pb_cal_delay"));
+    const QStringList chNames = tList("pb_cal_channels");
+    for (int i = 0; i < 6 && i < chNames.size(); ++i) {
+        pbCalChLabels_[i]->setText(chNames.at(i));
+    }
+
+    // Recording tab
+    recTitle_->setText(tStr("rec_title"));
+    recDesc_->setText(tStr("rec_desc"));
+    recMasterSw_->setText(tStr("rec_crystalvoice"));
+    recLblSrc_->setText(tStr("rec_input_src"));
+    recLblBoost_->setText(tStr("rec_mic_boost"));
+    recLblCapEn_->setText(tStr("rec_capture_en"));
+    recCapVolLbl_->setText(tStr("rec_capture_vol"));
+    setComboItems(recSrcCombo_, tList("input_sources"), s.value(QStringLiteral("input_source")).toInt());
+
+    QStringList boostItems;
+    for (const QJsonValue& v : lastPayload_.value(QStringLiteral("mic_boost_steps")).toArray()) {
+        boostItems.append(v.toString());
+    }
+    setComboItems(recBoostCombo_, boostItems, s.value(QStringLiteral("mic_boost")).toInt());
+
+    recNr_.title->setText(tStr("rec_nr"));
+    recNr_.desc->setText(tStr("rec_nr_desc"));
+    recSvm_.title->setText(tStr("rec_svm"));
+    recSvm_.desc->setText(tStr("rec_svm_desc"));
+    recVf_.title->setText(tStr("rec_vf"));
+    recVf_.desc->setText(tStr("rec_vf_desc"));
+    recAecLbl_->setText(tStr("rec_aec"));
+
+    QStringList vfxItems;
+    for (const QJsonValue& v : lastPayload_.value(QStringLiteral("voicefx_presets")).toArray()) {
+        vfxItems.append(v.toString());
+    }
+    setComboItems(recVoiceFxCombo_, vfxItems, s.value(QStringLiteral("voicefx_preset")).toInt());
+    recVoiceFxLbl_->setText(tStr("rec_voicefx"));
+
+    // Mixer tab
+    mixHdr_->setText(tStr("mix_title"));
+    mixFront_.label->setText(tStr("mix_front"));
+    mixSurround_.label->setText(tStr("mix_surround"));
+    mixCenter_.label->setText(tStr("mix_center"));
+    mixLfe_.label->setText(tStr("mix_lfe"));
+    mixWuh_.label->setText(tStr("mix_wuh"));
+    diagHdr_->setText(tStr("diag_title"));
+    diagRescanBtn_->setText(tStr("diag_rescan"));
+    rawHdr_->setText(tStr("raw_title"));
+    rawReloadBtn_->setText(tStr("raw_reload"));
+
+    syncUi();
+}
+
+void MainWindow::refreshProfiles() {
+    clearLayout(profGrid_);
+    const QJsonArray arr = core_.profiles(langCode_);
+    int idx = 0;
+    for (const QJsonValue& v : arr) {
+        QJsonObject entry = v.toObject();
+        QString label = entry.value(QStringLiteral("localized_name")).toString();
+        QJsonObject profObj = entry.value(QStringLiteral("profile")).toObject();
+        auto* btn = new QPushButton(label);
+        btn->setProperty("sbxChip", true);
+        connect(btn, &QPushButton::clicked, this, [this, profObj, label]() {
+            OpOutcome out = core_.applyProfile(profObj);
+            statusBadge_->setText(out.ok ? QStringLiteral("%1: %2").arg(tStr("sbx_profile_active"), label)
+                                         : QStringLiteral("Error: ") + out.error);
+            syncUi();
+        });
+        profGrid_->addWidget(btn, idx / 3, idx % 3);
+        ++idx;
+    }
+}
+
+void MainWindow::refreshDiagnosticsAndRaw(const QJsonObject&) {
+    clearLayout(diagListLayout_);
+    const QJsonArray diags = core_.diagnostics(langCode_);
+    for (const QJsonValue& v : diags) {
+        QJsonObject item = v.toObject();
+        QString st = item.value(QStringLiteral("status")).toString();
+        QString tag = QStringLiteral("INFO");
+        if (st == QLatin1String("Ok")) tag = QStringLiteral("OK");
+        else if (st == QLatin1String("Warning")) tag = QStringLiteral("WARN");
+        else if (st == QLatin1String("Error")) tag = QStringLiteral("ERR");
+
+        auto* row = new QHBoxLayout();
+        row->setSpacing(10);
+        auto* badge = new QLabel(tag);
+        badge->setMinimumWidth(52);
+        badge->setAlignment(Qt::AlignCenter);
+        badge->setStyleSheet(badgeStyle(st, isDark_));
+
+        auto* col = new QVBoxLayout();
+        col->setSpacing(1);
+        auto* title = new QLabel(item.value(QStringLiteral("title")).toString());
+        title->setObjectName(QStringLiteral("sbxCardTitle"));
+        auto* detail = new QLabel(item.value(QStringLiteral("detail")).toString());
+        detail->setObjectName(QStringLiteral("sbxMuted"));
+        detail->setWordWrap(true);
+        col->addWidget(title);
+        col->addWidget(detail);
+
+        row->addWidget(badge, 0, Qt::AlignTop);
+        row->addLayout(col, 1);
+        diagListLayout_->addLayout(row);
+    }
+
+    clearLayout(rawListLayout_);
+    const QJsonArray raws = core_.rawControls();
+    for (const QJsonValue& v : raws) {
+        QJsonObject item = v.toObject();
+        auto* row = new QHBoxLayout();
+        auto* name = new QLabel(item.value(QStringLiteral("name")).toString());
+        auto* kind = new QLabel(item.value(QStringLiteral("kind")).toString());
+        kind->setObjectName(QStringLiteral("sbxMuted"));
+        kind->setMinimumWidth(120);
+        auto* val = new QLabel(item.value(QStringLiteral("summary")).toString());
+        val->setObjectName(QStringLiteral("sbxValue"));
+        val->setMinimumWidth(90);
+        val->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        row->addWidget(name, 1);
+        row->addWidget(kind);
+        row->addWidget(val);
+        rawListLayout_->addLayout(row);
+    }
+}
+
+void MainWindow::redrawEqCurve() {
+    if (!eqCurve_) return;
+    std::array<int, 10> bands{};
+    for (int i = 0; i < 10; ++i) {
+        bands[i] = eqBandSliders_[i] ? eqBandSliders_[i]->value() : 0;
+    }
+    int preamp = eqPreampSlider_ ? eqPreampSlider_->value() : 0;
+    bool eqOn = eqMasterSw_ && eqMasterSw_->isChecked();
+    bool direct = pbDirectSw_ && pbDirectSw_->isChecked();
+
+    QStringList labels;
+    for (const QJsonValue& v : lastPayload_.value(QStringLiteral("eq_band_labels")).toArray()) {
+        labels.append(v.toString());
+    }
+    eqCurve_->updateCurve(bands, preamp, eqOn && !direct, isDark_, labels);
+}
+
+void MainWindow::syncUi() {
+    syncing_ = true;
+    lastPayload_ = core_.statePayload();
+    const QJsonObject s = lastPayload_.value(QStringLiteral("state")).toObject();
+    const QJsonObject caps = s.value(QStringLiteral("caps")).toObject();
+
+    statusBadge_->setStyleSheet(badgeStyle(QStringLiteral("Info"), isDark_));
+
+    bool isDemo = s.value(QStringLiteral("is_demo")).toBool(true);
+    if (isDemo) {
+        modeBadge_->setText(tStr("badge_demo"));
+        modeBadge_->setStyleSheet(badgeStyle(QStringLiteral("Info"), isDark_));
+    } else {
+        int cardIdx = s.value(QStringLiteral("card_index")).toInt(0);
+        modeBadge_->setText(QStringLiteral("%1 (hw:%2)").arg(tStr("badge_live_prefix")).arg(cardIdx));
+        modeBadge_->setStyleSheet(badgeStyle(QStringLiteral("Ok"), isDark_));
+    }
+    bool extOk = caps.value(QStringLiteral("has_eq_preamp")).toBool() &&
+                 caps.value(QStringLiteral("has_direct_mode")).toBool();
+    capBadge_->setText(extOk ? tStr("cap_extended") : tStr("cap_stock"));
+    sidebarHwLbl_->setText(s.value(QStringLiteral("backend_label")).toString());
+
+    int outTarget = s.value(QStringLiteral("output_target")).toInt(1);
+    spkQuickBtn_->setChecked(outTarget == 0);
+    hpQuickBtn_->setChecked(outTarget != 0);
+    footerDirectSw_->setChecked(s.value(QStringLiteral("direct_mode")).toBool());
+    bool masterUnmuted = s.value(QStringLiteral("master_unmuted")).toBool(true);
+    int masterMax = std::max(1, s.value(QStringLiteral("master_vol_max")).toInt(99));
+    int masterVol = s.value(QStringLiteral("master_vol")).toInt(90);
+    int pct = lastPayload_.value(QStringLiteral("master_percent")).toInt(90);
+    footerMasterSw_->setChecked(masterUnmuted);
+    footerMasterSlider_->setRange(0, masterMax);
+    footerMasterSlider_->setValue(masterVol);
+    footerMasterVal_->setText(QStringLiteral("%1%").arg(pct));
+    bool lowMasterWarn = !isDemo && (!masterUnmuted || pct <= 60);
+    footerMasterVal_->setObjectName(lowMasterWarn ? QStringLiteral("sbxValueWarn") : QStringLiteral("sbxValue"));
+    footerMasterVal_->setToolTip(lowMasterWarn ? tStr("footer_low_master_hint") : QString());
+    footerMasterVal_->style()->unpolish(footerMasterVal_);
+    footerMasterVal_->style()->polish(footerMasterVal_);
+
+    // SBX tab
+    sbxMasterSw_->setChecked(s.value(QStringLiteral("out_fx_enabled")).toBool());
+    sbxSurround_.toggle->setChecked(s.value(QStringLiteral("surround_on")).toBool());
+    const int surrLvl = s.value(QStringLiteral("surround_level")).toInt();
+    sbxSurround_.slider->setValue(surrLvl);
+    sbxSurround_.value->setText(QStringLiteral("%1 %").arg(surrLvl));
+
+    sbxCrystalizer_.toggle->setChecked(s.value(QStringLiteral("crystalizer_on")).toBool());
+    const int crysLvl = s.value(QStringLiteral("crystalizer_level")).toInt();
+    sbxCrystalizer_.slider->setValue(crysLvl);
+    sbxCrystalizer_.value->setText(QStringLiteral("%1 %").arg(crysLvl));
+
+    sbxXBass_.toggle->setChecked(s.value(QStringLiteral("xbass_on")).toBool());
+    const int xbLvl = s.value(QStringLiteral("xbass_level")).toInt();
+    sbxXBass_.slider->setValue(xbLvl);
+    sbxXBass_.value->setText(QStringLiteral("%1 %").arg(xbLvl));
+    const int xbXover = s.value(QStringLiteral("xbass_xover_step")).toInt(8);
+    xoverSlider_->setValue(xbXover);
+    xoverVal_->setText(QStringLiteral("%1 Hz").arg(xbXover * 10));
+
+    sbxSmartVol_.toggle->setChecked(s.value(QStringLiteral("smart_vol_on")).toBool());
+    const int smLvl = s.value(QStringLiteral("smart_vol_level")).toInt();
+    sbxSmartVol_.slider->setValue(smLvl);
+    sbxSmartVol_.value->setText(QStringLiteral("%1 %").arg(smLvl));
+    smartModeCombo_->setCurrentIndex(s.value(QStringLiteral("smart_vol_mode")).toInt());
+
+    sbxDialog_.toggle->setChecked(s.value(QStringLiteral("dialog_plus_on")).toBool());
+    const int dlgLvl = s.value(QStringLiteral("dialog_plus_level")).toInt();
+    sbxDialog_.slider->setValue(dlgLvl);
+    sbxDialog_.value->setText(QStringLiteral("%1 %").arg(dlgLvl));
+
+    // EQ tab
+    eqMasterSw_->setChecked(s.value(QStringLiteral("eq_on")).toBool());
+    eqPresetCombo_->setCurrentIndex(s.value(QStringLiteral("eq_preset")).toInt());
+    bool hasPreamp = caps.value(QStringLiteral("has_eq_preamp")).toBool();
+    eqPreampSlider_->setEnabled(hasPreamp);
+    const int preampDb = s.value(QStringLiteral("eq_preamp_db")).toInt();
+    eqPreampSlider_->setValue(preampDb);
+    eqPreampVal_->setText(formatSignedDb(preampDb));
+    eqPreampHint_->setText(hasPreamp ? tStr("eq_preamp_ok") : tStr("eq_preamp_missing"));
+
+    const QJsonArray bandLabels = lastPayload_.value(QStringLiteral("eq_band_labels")).toArray();
+    const QJsonArray bandsArr = s.value(QStringLiteral("eq_bands_db")).toArray();
+    for (int i = 0; i < 10; ++i) {
+        if (i < bandLabels.size()) eqBandLabels_[i]->setText(bandLabels.at(i).toString());
+        int db = (i < bandsArr.size()) ? bandsArr.at(i).toInt() : 0;
+        eqBandSliders_[i]->setValue(db);
+        eqBandVals_[i]->setText(formatSignedDb(db));
+    }
+
+    // Playback tab
+    pbOutputCombo_->setCurrentIndex(outTarget);
+    pbAutoDetectSw_->setChecked(s.value(QStringLiteral("hp_auto_detect")).toBool());
+    pbDirectSw_->setChecked(s.value(QStringLiteral("direct_mode")).toBool());
+    pbDirectSw_->setEnabled(caps.value(QStringLiteral("has_direct_mode")).toBool());
+    pbHpGainCombo_->setCurrentIndex(s.value(QStringLiteral("headphone_gain")).toInt());
+    pbFilterCombo_->setCurrentIndex(s.value(QStringLiteral("sound_filter")).toInt());
+    pbSpkCfgCombo_->setCurrentIndex(s.value(QStringLiteral("speaker_cfg")).toInt());
+    pbFullFrontSw_->setChecked(s.value(QStringLiteral("full_range_front")).toBool());
+    pbFullRearSw_->setChecked(s.value(QStringLiteral("full_range_rear")).toBool());
+    pbBassRedirSw_->setChecked(s.value(QStringLiteral("bass_redirection")).toBool());
+    const int bxStep = s.value(QStringLiteral("bass_redirection_xover_step")).toInt(8);
+    pbBassXoverSlider_->setValue(bxStep);
+    pbBassXoverVal_->setText(QStringLiteral("%1 Hz").arg(bxStep * 10));
+    bool hasSub = caps.value(QStringLiteral("has_sub_gain")).toBool();
+    pbSubGainSlider_->setEnabled(hasSub);
+    const int subDb = s.value(QStringLiteral("bass_redirection_sub_gain_db")).toInt();
+    pbSubGainSlider_->setValue(subDb);
+    pbSubGainVal_->setText(formatSignedDb(subDb));
+
+    bool hasCal = caps.value(QStringLiteral("has_spk_calibration")).toBool();
+    pbCalHint_->setText(hasCal ? tStr("pb_cal_ok") : tStr("pb_cal_missing"));
+    const QJsonArray calVols = s.value(QStringLiteral("spk_cal_vol_db")).toArray();
+    const QJsonArray calDelays = s.value(QStringLiteral("spk_cal_delay_ms")).toArray();
+    for (int i = 0; i < 6; ++i) {
+        pbCalGainSliders_[i]->setEnabled(hasCal);
+        pbCalDelaySliders_[i]->setEnabled(hasCal);
+        const int g = (i < calVols.size()) ? calVols.at(i).toInt() : 0;
+        const int d = (i < calDelays.size()) ? calDelays.at(i).toInt() : 0;
+        pbCalGainSliders_[i]->setValue(g);
+        pbCalGainVals_[i]->setText(formatSignedDb(g));
+        pbCalDelaySliders_[i]->setValue(d);
+        pbCalDelayVals_[i]->setText(QStringLiteral("%1 ms").arg(d));
+    }
+
+    // Recording tab
+    recMasterSw_->setChecked(s.value(QStringLiteral("in_fx_enabled")).toBool());
+    recSrcCombo_->setCurrentIndex(s.value(QStringLiteral("input_source")).toInt());
+    recBoostCombo_->setCurrentIndex(s.value(QStringLiteral("mic_boost")).toInt());
+    recCapSw_->setChecked(s.value(QStringLiteral("capture_unmuted")).toBool(true));
+    recCapVolSlider_->setRange(0, std::max(1, s.value(QStringLiteral("capture_vol_max")).toInt(99)));
+    const int capVol = s.value(QStringLiteral("capture_vol")).toInt(80);
+    recCapVolSlider_->setValue(capVol);
+    recCapVolVal_->setText(QString::number(capVol));
+
+    recNr_.toggle->setChecked(s.value(QStringLiteral("nr_on")).toBool());
+    recNr_.slider->setEnabled(caps.value(QStringLiteral("has_nr_level")).toBool());
+    const int nrLvl = s.value(QStringLiteral("nr_level")).toInt(50);
+    recNr_.slider->setValue(nrLvl);
+    recNr_.value->setText(QStringLiteral("%1 %").arg(nrLvl));
+
+    recSvm_.toggle->setChecked(s.value(QStringLiteral("mic_svm_on")).toBool());
+    const int svmLvl = s.value(QStringLiteral("mic_svm_level")).toInt(74);
+    recSvm_.slider->setValue(svmLvl);
+    recSvm_.value->setText(QStringLiteral("%1 %").arg(svmLvl));
+
+    recVf_.toggle->setChecked(s.value(QStringLiteral("voice_focus_on")).toBool());
+    const int vfAng = s.value(QStringLiteral("voice_focus_angle")).toInt(30);
+    recVf_.slider->setValue(vfAng);
+    recVf_.value->setText(QStringLiteral("%1 deg").arg(vfAng));
+
+    bool hasAec = caps.value(QStringLiteral("has_echo_cancel")).toBool();
+    recAecSw_->setEnabled(hasAec);
+    recAecSw_->setChecked(s.value(QStringLiteral("echo_cancel_on")).toBool());
+    recAecHint_->setText(hasAec ? tStr("rec_aec_ok") : tStr("rec_aec_disabled"));
+    recVoiceFxCombo_->setCurrentIndex(s.value(QStringLiteral("voicefx_preset")).toInt());
+
+    // Mixer tab
+    auto syncMix = [](const MixerRowRefs& m, bool unmuted, int vol) {
+        m.unmute->setChecked(unmuted);
+        m.slider->setValue(vol);
+        m.value->setText(QString::number(vol));
+    };
+    syncMix(mixFront_, s.value(QStringLiteral("front_unmuted")).toBool(true), s.value(QStringLiteral("front_vol")).toInt(90));
+    syncMix(mixSurround_, s.value(QStringLiteral("surround_ch_unmuted")).toBool(true), s.value(QStringLiteral("surround_ch_vol")).toInt(90));
+    syncMix(mixCenter_, s.value(QStringLiteral("center_unmuted")).toBool(true), s.value(QStringLiteral("center_vol")).toInt(90));
+    syncMix(mixLfe_, s.value(QStringLiteral("lfe_unmuted")).toBool(true), s.value(QStringLiteral("lfe_vol")).toInt(90));
+    syncMix(mixWuh_, s.value(QStringLiteral("wuh_unmuted")).toBool(false), s.value(QStringLiteral("wuh_vol")).toInt(0));
+
+    refreshDiagnosticsAndRaw(s);
+    syncing_ = false;
+    redrawEqCurve();
+}

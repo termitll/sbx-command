@@ -156,14 +156,14 @@ pub fn profiles_path() -> PathBuf {
 pub fn load_all_profiles() -> Vec<SbxProfile> {
     let mut profiles = builtin_profiles();
     let path = profiles_path();
-    if let Ok(raw) = fs::read_to_string(&path)
-        && let Ok(user_profiles) = serde_json::from_str::<Vec<SbxProfile>>(&raw)
-    {
-        for up in user_profiles {
-            if let Some(slot) = profiles.iter_mut().find(|p| p.name == up.name) {
-                *slot = up;
-            } else {
-                profiles.push(up);
+    if let Ok(raw) = fs::read_to_string(&path) {
+        if let Ok(user_profiles) = serde_json::from_str::<Vec<SbxProfile>>(&raw) {
+            for up in user_profiles {
+                if let Some(slot) = profiles.iter_mut().find(|p| p.name == up.name) {
+                    *slot = up;
+                } else {
+                    profiles.push(up);
+                }
             }
         }
     }

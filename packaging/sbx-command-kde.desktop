@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Sound Blaster Command (AE-7, KDE)
+GenericName=Audio DSP & Mixer Control (KDE Plasma 6)
+Comment=Control Sound Blaster AE-7 SBX Acoustic Engine, 10-band EQ, Direct Mode, and CrystalVoice
+Exec=/usr/bin/sbx-command-kde
+Icon=sbx-command-kde
+Terminal=false
+Categories=AudioVideo;Audio;Mixer;Settings;Qt;KDE;
+Keywords=Sound Blaster;Creative;AE-7;CA0132;ALSA;Equalizer;SBX;KDE;Plasma;
+StartupNotify=true

@@ -1,6 +1,7 @@
-# Rust build artifacts
+# Rust & Qt/CMake build artifacts
 /app/target/
 **/target/
+/kde/build/
 
 # Built packages
 /dist/

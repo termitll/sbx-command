@@ -6,6 +6,7 @@
 
 [![Rust](https://img.shields.io/badge/Rust-2024%20Edition-orange?logo=rust)](https://www.rust-lang.org/)
 [![GTK4](https://img.shields.io/badge/UI-GTK4-4A86CF?logo=gnome)](https://gtk.org/)
+[![KDE Plasma 6](https://img.shields.io/badge/KDE_Plasma_6-Qt_6-1D99F3?logo=kde)](https://kde.org/)
 [![ALSA](https://img.shields.io/badge/Audio-ALSA%20%2B%20CA0132-red)](https://www.alsa-project.org/)
 [![License: GPL-2.0+](https://img.shields.io/badge/License-GPL--2.0--or--later-blue.svg)](#license)
 
@@ -19,11 +20,12 @@
 
 ```mermaid
 flowchart LR
-    UI["GTK4 GUI (Dark / Light / System, EN / RU)"] --> Backend["Rust ALSA Backend (alsa::hctl::HCtl + Mixer)"]
+    GTK["GTK4 UI (sbx-command)"] --> Backend["Rust Core & ALSA Backend (sbx_core)"]
+    KDE["KDE Plasma 6 / Qt 6 UI (sbx-command-kde)"] -->|"C FFI (libsbx_core.a)"| Backend
     Backend -->|"Hardware Mode (hw:Creative)"| Kernel["snd-hda-codec-ca0132 (Stock or DKMS Patched)"]
     Backend -->|"Demo Mode (--demo)"| Sim["AE-7 Hardware Simulator"]
     Kernel --> DSP["Creative CA0132 Sound Core3D DSP + ESS SABRE DAC"]
-    PipeWire["WirePlumber Rule (51-ae7.conf)"] -. "Prevents Output Select reset" .-> Kernel
+    PipeWire["WirePlumber Rule (51-ae7.conf / 52-ae7-kde.conf)"] -. "Prevents Output Select reset" .-> Kernel
 ```
 
 ---
@@ -34,7 +36,10 @@ flowchart LR
 ### Overview
 **Sound Blaster AE-7** is supported by the mainline Linux kernel via `snd_hda_intel` and `snd-hda-codec-ca0132` (`QUIRK_AE7`), so you don't need to rewrite a PCIe driver from scratch. This project solves two problems on Ubuntu/Linux:
 1. **Fixes common "no sound" issues** immediately (jack auto-detect override, `Output Select` routing, PipeWire/WirePlumber mixer-path reset prevention, `Master >= 80%` scaling rule, `ctefx.bin` DSP firmware checks, and ASMedia/Tundra bridge diagnostics).
-2. **Replicates Windows Sound Blaster Command** via a native **Rust (`alsa` crate + `GTK4`)** application paired with an optional **DKMS kernel patch** for `ca0132.c` / `patch_ca0132.c`.
+2. **Replicates Windows Sound Blaster Command** with two native frontends sharing one Rust ALSA/DSP core (`sbx_core`):
+   - **GTK4 (`sbx-command`)** for GNOME / standard desktop environments
+   - **KDE Plasma 6 / Qt 6 (`sbx-command-kde`)** with native Breeze styling, Plasma 6 system color scheme tracking (`Dark` / `Light` / `System`), `QPainter` EQ curve, and zero GTK runtime dependencies
+   Paired with an optional **DKMS kernel patch** for `ca0132.c` / `patch_ca0132.c`.
 
 ### Key Features
 - **Modern Adaptive UI**:
@@ -49,56 +54,63 @@ flowchart LR
   - Exposes `EQ Preamp Playback Volume`, `Direct Mode Playback Switch`, `FX: Noise Reduction Capture Volume`, `Bass Redirection Sub Gain Playback Volume`, and per-channel `Speaker Cal ...` gain/delay controls.
 
 ### Quick Start (Packages in Releases or Local Build)
-Download prebuilt packages for **Ubuntu 26.04**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)**, and **Arch Linux** from [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest):
+Download prebuilt packages for **Ubuntu 26.04**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)**, and **Arch Linux** from [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest) — choose either **`sbx-command` (GTK4)** or **`sbx-command-kde` (KDE Plasma 6 / Qt 6)**:
 
 ```bash
-# Ubuntu 26.04 LTS (amd64)
-sudo apt install ./sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
-
-# Debian 13 Trixie (amd64)
-sudo apt install ./sbx-command_0.1.0-1+debian13_amd64.deb
+# --- KDE Plasma 6 (Qt 6, zero GTK dependencies) ---
+# Ubuntu 26.04 LTS / Debian 13 Trixie (amd64)
+sudo apt install ./sbx-command-kde_0.1.0-1+ubuntu26.04_amd64.deb
+sudo apt install ./sbx-command-kde_0.1.0-1+debian13_amd64.deb
 
 # Fedora 45 (x86_64)
-sudo dnf install ./sbx-command-0.1.0-1.fc45.x86_64.rpm
+sudo dnf install ./sbx-command-kde-0.1.0-1.fc45.x86_64.rpm
 
 # openSUSE Tumbleweed / Leap 16.0 (x86_64)
-sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_tumbleweed.x86_64.rpm
-# or for Leap 16.0:
-sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_leap16.0.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.1.0-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.1.0-1.opensuse_leap16.0.x86_64.rpm
 
 # Arch Linux (x86_64)
-sudo pacman -U ./sbx-command-0.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./sbx-command-kde-0.1.0-1-x86_64.pkg.tar.zst
+
+# --- GTK4 Edition (sbx-command) ---
+sudo apt install ./sbx-command_0.1.0-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
+sudo apt install ./sbx-command_0.1.0-1+debian13_amd64.deb          # Debian 13
+sudo dnf install ./sbx-command-0.1.0-1.fc45.x86_64.rpm             # Fedora 45
+sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_leap16.0.x86_64.rpm
+sudo pacman -U ./sbx-command-0.1.0-1-x86_64.pkg.tar.zst            # Arch Linux
 ```
 
 After installation:
 ```bash
 # 1. Diagnose hardware, firmware, PCIe bridge, and ALSA controls
-sbx-diagnose
+sbx-diagnose            # or: sbx-kde-diagnose (if only KDE package installed)
 
 # 2. Get sound working immediately (headphone or speakers)
-sbx-fix-sound headphone
+sbx-fix-sound headphone # or: sbx-kde-fix-sound headphone
 
 # 3. (Optional) Install extended ca0132 controls via DKMS
-sudo sbx-install-dkms
+sudo sbx-install-dkms   # or: sudo sbx-kde-install-dkms
 
-# 4. Launch Sound Blaster Command UI
-sbx-command
+# 4. Launch UI
+sbx-command-kde         # KDE Plasma 6 (Qt 6)
+sbx-command             # GTK4
 ```
 
 ### Build Packages or Compile from Source
 ```bash
-# Build native packages locally
-./packaging/build-deb.sh                 # Debian / Ubuntu (.deb)
-./packaging/build-rpm.sh                 # Fedora / openSUSE (.rpm)
-./packaging/build-arch.sh                # Arch Linux (.pkg.tar.zst, run as non-root user)
-./packaging/build-distros-docker.sh      # Build Debian, Fedora 45, openSUSE & Arch via Docker
+# Build native packages locally (pass --kde for KDE Plasma 6 packages)
+./packaging/build-deb.sh [--kde]                 # Debian / Ubuntu (.deb)
+./packaging/build-rpm.sh [--kde]                 # Fedora / openSUSE (.rpm)
+./packaging/build-arch.sh [--kde]                # Arch Linux (.pkg.tar.zst, non-root)
+./packaging/build-distros-docker.sh [--kde]      # Build Debian, Fedora 45, openSUSE & Arch via Docker
 
-# Or compile directly (Ubuntu/Debian deps shown; use alsa-lib-devel/gtk4-devel on Fedora, alsa-devel/gtk4-devel on openSUSE, alsa-lib/gtk4 on Arch)
-sudo apt install build-essential rustc cargo pkg-config libasound2-dev libgtk-4-dev alsa-utils pciutils
-cd app
-cargo test
-cargo build --release
-./target/release/sbx-command             # or --demo when no AE-7 is attached
+# Or compile KDE Plasma 6 UI directly from source
+cargo test --manifest-path app/Cargo.toml --no-default-features --features kde-ffi
+cargo build --manifest-path app/Cargo.toml --no-default-features --features kde-ffi --release
+cmake -S kde -B kde/build -DCMAKE_BUILD_TYPE=Release
+cmake --build kde/build -j"$(nproc)"
+./kde/build/sbx-command-kde --demo
 ```
 
 ---
@@ -109,7 +121,10 @@ cargo build --release
 ### Описание
 Карта **Creative Sound Blaster AE-7** уже поддерживается штатным ядром Linux через связку `snd_hda_intel` + `snd-hda-codec-ca0132` (`QUIRK_AE7`). Вместо написания PCIe-драйвера с нуля этот проект:
 1. **Быстро решает проблему «нет звука на Ubuntu»** (отключение проблемного автодетекта джека, выбор `Output Select`, правило PipeWire/WirePlumber от сброса настроек при логине, корректировка громкости `Master >= 80%`, проверка DSP-прошивки `ctefx.bin` и диагностика PCIe-мостов ASMedia `1b21:1080` / Tundra `10e3:8111`).
-2. **Повторяет функционал Windows Sound Blaster Command** с помощью нативного приложения на **Rust (`alsa` crate + `GTK4`)** и опционального **DKMS-расширения модуля ядра** (`patch_ca0132.c` / `ca0132.c`).
+2. **Повторяет функционал Windows Sound Blaster Command** с двумя нативными интерфейсами на базе общего Rust ALSA/DSP-ядра (`sbx_core`):
+   - **GTK4 (`sbx-command`)** для GNOME и классических DE
+   - **KDE Plasma 6 / Qt 6 (`sbx-command-kde`)** с нативным стилем Breeze, отслеживанием системной темы Plasma 6 (`Системная` / `Тёмная` / `Светлая`), графиком АЧХ на `QPainter` и без зависимостей от GTK
+   Оба варианта работают в паре с опциональным **DKMS-расширением модуля ядра** (`patch_ca0132.c` / `ca0132.c`).
 
 ### Основные возможности
 - **Обновлённый адаптивный интерфейс**:
@@ -124,66 +139,75 @@ cargo build --release
   - Добавляет контролы `EQ Preamp Playback Volume`, `Direct Mode Playback Switch`, `FX: Noise Reduction Capture Volume`, `Bass Redirection Sub Gain Playback Volume` и `Speaker Cal ...`.
 
 ### Быстрая установка (готовые пакеты из Releases или локальная сборка)
-Скачайте готовые пакеты для **Ubuntu 26.04**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)** и **Arch Linux** со страницы [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest):
+Скачайте готовые пакеты для **Ubuntu 26.04**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)** и **Arch Linux** со страницы [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest) — доступны сборки **KDE Plasma 6 (`sbx-command-kde`)** и **GTK4 (`sbx-command`)**:
 
 ```bash
-# Ubuntu 26.04 LTS (amd64)
-sudo apt install ./sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
-
-# Debian 13 Trixie (amd64)
-sudo apt install ./sbx-command_0.1.0-1+debian13_amd64.deb
+# --- KDE Plasma 6 (Qt 6, без GTK-зависимостей) ---
+# Ubuntu 26.04 LTS / Debian 13 Trixie (amd64)
+sudo apt install ./sbx-command-kde_0.1.0-1+ubuntu26.04_amd64.deb
+sudo apt install ./sbx-command-kde_0.1.0-1+debian13_amd64.deb
 
 # Fedora 45 (x86_64)
-sudo dnf install ./sbx-command-0.1.0-1.fc45.x86_64.rpm
+sudo dnf install ./sbx-command-kde-0.1.0-1.fc45.x86_64.rpm
 
 # openSUSE Tumbleweed / Leap 16.0 (x86_64)
-sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_tumbleweed.x86_64.rpm
-# или для Leap 16.0:
-sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_leap16.0.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.1.0-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.1.0-1.opensuse_leap16.0.x86_64.rpm
 
 # Arch Linux (x86_64)
-sudo pacman -U ./sbx-command-0.1.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./sbx-command-kde-0.1.0-1-x86_64.pkg.tar.zst
+
+# --- GTK4-версия (sbx-command) ---
+sudo apt install ./sbx-command_0.1.0-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
+sudo apt install ./sbx-command_0.1.0-1+debian13_amd64.deb          # Debian 13
+sudo dnf install ./sbx-command-0.1.0-1.fc45.x86_64.rpm             # Fedora 45
+sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_leap16.0.x86_64.rpm
+sudo pacman -U ./sbx-command-0.1.0-1-x86_64.pkg.tar.zst            # Arch Linux
 ```
 
 После установки:
 ```bash
 # 1. Проверить карту, прошивку, мост PCIe и контролы ALSA
-sbx-diagnose
+sbx-diagnose            # или: sbx-kde-diagnose
 
 # 2. Включить звук прямо сейчас (наушники или динамики)
-sbx-fix-sound headphone
+sbx-fix-sound headphone # или: sbx-kde-fix-sound headphone
 
 # 3. (Опционально) Установить патч ядра ca0132 через DKMS
-sudo sbx-install-dkms
+sudo sbx-install-dkms   # или: sudo sbx-kde-install-dkms
 
 # 4. Запустить GUI-приложение
-sbx-command
+sbx-command-kde         # KDE Plasma 6 (Qt 6)
+sbx-command             # GTK4
 ```
 
 ### Сборка пакетов или из исходников
 ```bash
-# Локальная сборка пакетов
-./packaging/build-deb.sh                 # Debian / Ubuntu (.deb)
-./packaging/build-rpm.sh                 # Fedora / openSUSE (.rpm)
-./packaging/build-arch.sh                # Arch Linux (.pkg.tar.zst, не от root)
-./packaging/build-distros-docker.sh      # Сборка пакетов Debian, Fedora 45, openSUSE и Arch в Docker
+# Локальная сборка пакетов (флаг --kde собирает пакеты KDE Plasma 6)
+./packaging/build-deb.sh [--kde]                 # Debian / Ubuntu (.deb)
+./packaging/build-rpm.sh [--kde]                 # Fedora / openSUSE (.rpm)
+./packaging/build-arch.sh [--kde]                # Arch Linux (.pkg.tar.zst, не от root)
+./packaging/build-distros-docker.sh [--kde]      # Сборка пакетов Debian, Fedora 45, openSUSE и Arch в Docker
 
-# Или сборка напрямую через Cargo
-cd app
-cargo test
-cargo build --release
-./target/release/sbx-command             # или --demo для запуска без физической карты
+# Или сборка KDE-интерфейса вручную
+cargo test --manifest-path app/Cargo.toml --no-default-features --features kde-ffi
+cargo build --manifest-path app/Cargo.toml --no-default-features --features kde-ffi --release
+cmake -S kde -B kde/build -DCMAKE_BUILD_TYPE=Release
+cmake --build kde/build -j"$(nproc)"
+./kde/build/sbx-command-kde --demo
 ```
 
 ---
 
 ## Repository Structure / Структура репозитория
-- `app/` — Rust (`alsa` + `gtk4`) application source & unit tests
+- `app/` — Rust (`sbx_core` library + C FFI + `gtk4` UI) source & unit tests
+- `kde/` — KDE Plasma 6 / Qt 6 (`Widgets`) frontend (`sbx-command-kde`) linking `libsbx_core.a`
 - `kernel/patches/` — `0001-ca0132-ae7-sbc-controls.patch` for `ca0132.c` / `patch_ca0132.c`
 - `kernel/dkms/` — DKMS build & installer (`install-ae7-dkms.sh`)
 - `scripts/` — `diagnose-ae7.sh` and `fix-sound-now.sh`
 - `configs/` — WirePlumber (`51-ae7.conf`) and optional `modprobe.d` rules
-- `packaging/` — `.deb` (`build-deb.sh`), `.rpm` (`rpm/sbx-command.spec`, `build-rpm.sh`), Arch (`arch/PKGBUILD`, `build-arch.sh`), Docker multi-distro builder (`build-distros-docker.sh`), desktop entry, and SVG icon
+- `packaging/` — shared tree stager (`stage-tree.sh`), `.deb` (`build-deb.sh`), `.rpm` (`rpm/sbx-command*.spec`, `build-rpm.sh`), Arch (`arch/`, `arch-kde/`, `build-arch.sh`), Docker multi-distro builder (`build-distros-docker.sh`), desktop entries, and SVG icon
 
 ## License
 GPL-2.0-or-later

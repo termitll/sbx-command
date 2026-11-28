@@ -1,5 +1,8 @@
+use serde::Serialize;
+
 use crate::settings::Lang;
 
+#[derive(Serialize)]
 pub struct Text {
     pub app_title: &'static str,
     pub app_subtitle: &'static str,
@@ -209,7 +212,7 @@ pub const EN: Text = Text {
     pb_hp_gain: "Headphone Amp Gain (Xamp)",
     pb_dac_filter: "SABRE DAC Digital Filter",
     pb_test_btn: "Play Stereo Test Tone",
-    pb_test_demo: "Simulator mode: connect AE-7 on native Ubuntu to run speaker-test.",
+    pb_test_demo: "Simulator mode: connect AE-7 on native Linux to run speaker-test.",
     pb_test_playing: "Playing test tone on",
     pb_spk_title: "Speaker Configuration & Bass Management",
     pb_spk_cfg: "Surround Channel Config",
@@ -258,13 +261,13 @@ pub const EN: Text = Text {
     mix_center: "Center",
     mix_lfe: "LFE / Subwoofer",
     mix_wuh: "What U Hear (Loopback)",
-    diag_title: "Ubuntu AE-7 Health Diagnostics",
+    diag_title: "Linux AE-7 Health Diagnostics",
     diag_rescan: "Re-scan Hardware",
     raw_title: "Raw ALSA kcontrol Inspector",
     raw_reload: "Reload kcontrols",
 
     diag_wsl_title: "WSL2 Environment Detected",
-    diag_wsl_detail: "PCIe hardware (Sound Blaster AE-7) is not exposed inside WSL2. Running in AE-7 Simulator mode here; run on native Ubuntu for hardware control.",
+    diag_wsl_detail: "PCIe hardware (Sound Blaster AE-7) is not exposed inside WSL2. Running in AE-7 Simulator mode here; run on native Linux for hardware control.",
     diag_hw_title: "Hardware Connection",
     diag_hw_demo: "No Creative CA0132 ALSA card detected. Simulator mode active so all UI controls and profiles remain testable.",
     diag_hw_live: "Connected to",
@@ -350,7 +353,7 @@ pub const RU: Text = Text {
     pb_hp_gain: "Усиление наушников (Xamp)",
     pb_dac_filter: "Цифровой фильтр ЦАП SABRE",
     pb_test_btn: "Тест стерео-каналов",
-    pb_test_demo: "Режим симулятора: подключите AE-7 на нативной Ubuntu для speaker-test.",
+    pb_test_demo: "Режим симулятора: подключите AE-7 на нативной ОС Linux для speaker-test.",
     pb_test_playing: "Воспроизведение теста на",
     pb_spk_title: "Конфигурация акустики и управление басом",
     pb_spk_cfg: "Схема каналов",
@@ -399,13 +402,13 @@ pub const RU: Text = Text {
     mix_center: "Центр",
     mix_lfe: "Сабвуфер (LFE)",
     mix_wuh: "What U Hear (петля)",
-    diag_title: "Диагностика Sound Blaster AE-7 в Ubuntu",
+    diag_title: "Диагностика Sound Blaster AE-7 в Linux",
     diag_rescan: "Пересканировать",
     raw_title: "Инспектор сырых ALSA kcontrol",
     raw_reload: "Обновить список",
 
     diag_wsl_title: "Обнаружена среда WSL2",
-    diag_wsl_detail: "PCIe-оборудование (Sound Blaster AE-7) не пробрасывается в WSL2. Активен режим симулятора; для реального звука запускайте на нативной Ubuntu.",
+    diag_wsl_detail: "PCIe-оборудование (Sound Blaster AE-7) не пробрасывается в WSL2. Активен режим симулятора; для реального звука запускайте на нативной ОС Linux.",
     diag_hw_title: "Подключение карты",
     diag_hw_demo: "Карта Creative CA0132 ALSA не обнаружена. Включён симулятор для проверки интерфейса и профилей.",
     diag_hw_live: "Подключено к",
