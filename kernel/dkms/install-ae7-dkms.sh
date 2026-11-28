@@ -26,7 +26,11 @@ echo "=================================================="
 
 if [[ ! -d "/lib/modules/$KVER/build" ]]; then
   echo "[ERROR] Kernel headers not found at /lib/modules/$KVER/build"
-  echo "        Run: sudo apt-get install linux-headers-$KVER dkms build-essential"
+  echo "        Install headers + DKMS + build tools for your distro:"
+  echo "        - Debian/Ubuntu: sudo apt-get install linux-headers-$KVER dkms build-essential curl patch"
+  echo "        - Fedora:        sudo dnf install kernel-devel dkms gcc make curl patch"
+  echo "        - openSUSE:      sudo zypper install kernel-default-devel dkms gcc make curl patch"
+  echo "        - Arch Linux:    sudo pacman -S linux-headers dkms base-devel curl patch"
   exit 1
 fi
 

@@ -2,12 +2,12 @@
 set -euo pipefail
 
 echo "=========================================="
-echo " Sound Blaster AE-7 Ubuntu Diagnostics"
+echo " Sound Blaster AE-7 Linux Diagnostics"
 echo "=========================================="
 echo "Kernel: $(uname -r)"
 if grep -qi microsoft /proc/version 2>/dev/null; then
   echo "[!] WARNING: Running inside WSL2. PCIe hardware is not exposed to WSL2;"
-  echo "    run this script directly on your bare-metal Ubuntu installation."
+  echo "    run this script directly on your bare-metal Linux installation."
 fi
 
 echo

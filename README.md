@@ -2,7 +2,7 @@
 
 # Sound Blaster AE-7 Control Center for Linux (`sbx-command`)
 
-**Native Sound Blaster Command replacement & Linux `ca0132` kernel extension for Ubuntu / Linux**
+**Native Sound Blaster Command replacement & Linux `ca0132` kernel extension for Linux (Ubuntu, Debian, Fedora, openSUSE, Arch)**
 
 [![Rust](https://img.shields.io/badge/Rust-2024%20Edition-orange?logo=rust)](https://www.rust-lang.org/)
 [![GTK4](https://img.shields.io/badge/UI-GTK4-4A86CF?logo=gnome)](https://gtk.org/)
@@ -48,36 +48,57 @@ flowchart LR
   - Fixes 6 ALSA `kcontrol.put` return-value bugs (`0` instead of `1`) that blocked `SNDRV_CTL_EVENT_MASK_VALUE` notifications.
   - Exposes `EQ Preamp Playback Volume`, `Direct Mode Playback Switch`, `FX: Noise Reduction Capture Volume`, `Bass Redirection Sub Gain Playback Volume`, and per-channel `Speaker Cal ...` gain/delay controls.
 
-### Quick Start (Ubuntu 26.04 `.deb` from Releases or Local Build)
-Download the prebuilt `.deb` for **Ubuntu 26.04 (`amd64`)** from [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest), or build it locally:
+### Quick Start (Packages in Releases or Local Build)
+Download prebuilt packages for **Ubuntu 26.04**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)**, and **Arch Linux** from [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest):
+
 ```bash
-# Option A: Install downloaded Ubuntu 26.04 .deb
+# Ubuntu 26.04 LTS (amd64)
 sudo apt install ./sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
 
-# Option B: Build and install locally
-./packaging/build-deb.sh
-sudo apt install ./dist/sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
+# Debian 13 Trixie (amd64)
+sudo apt install ./sbx-command_0.1.0-1+debian13_amd64.deb
 
-# 2. Diagnose hardware, firmware, PCIe bridge, and ALSA controls
+# Fedora 45 (x86_64)
+sudo dnf install ./sbx-command-0.1.0-1.fc45.x86_64.rpm
+
+# openSUSE Tumbleweed / Leap 16.0 (x86_64)
+sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_tumbleweed.x86_64.rpm
+# or for Leap 16.0:
+sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_leap16.0.x86_64.rpm
+
+# Arch Linux (x86_64)
+sudo pacman -U ./sbx-command-0.1.0-1-x86_64.pkg.tar.zst
+```
+
+After installation:
+```bash
+# 1. Diagnose hardware, firmware, PCIe bridge, and ALSA controls
 sbx-diagnose
 
-# 3. Get sound working immediately (headphone or speakers)
+# 2. Get sound working immediately (headphone or speakers)
 sbx-fix-sound headphone
 
-# 4. (Optional) Install extended ca0132 controls via DKMS
+# 3. (Optional) Install extended ca0132 controls via DKMS
 sudo sbx-install-dkms
 
-# 5. Launch Sound Blaster Command UI
+# 4. Launch Sound Blaster Command UI
 sbx-command
 ```
 
-### Build from Source
+### Build Packages or Compile from Source
 ```bash
+# Build native packages locally
+./packaging/build-deb.sh                 # Debian / Ubuntu (.deb)
+./packaging/build-rpm.sh                 # Fedora / openSUSE (.rpm)
+./packaging/build-arch.sh                # Arch Linux (.pkg.tar.zst, run as non-root user)
+./packaging/build-distros-docker.sh      # Build Debian, Fedora 45, openSUSE & Arch via Docker
+
+# Or compile directly (Ubuntu/Debian deps shown; use alsa-lib-devel/gtk4-devel on Fedora, alsa-devel/gtk4-devel on openSUSE, alsa-lib/gtk4 on Arch)
 sudo apt install build-essential rustc cargo pkg-config libasound2-dev libgtk-4-dev alsa-utils pciutils
 cd app
 cargo test
 cargo build --release
-./target/release/sbx-command           # or --demo when no AE-7 is attached
+./target/release/sbx-command             # or --demo when no AE-7 is attached
 ```
 
 ---
@@ -102,36 +123,56 @@ cargo build --release
   - Исправляет 6 багов возврата `0` вместо `1` в ALSA `.put`-обработчиках `ca0132`.
   - Добавляет контролы `EQ Preamp Playback Volume`, `Direct Mode Playback Switch`, `FX: Noise Reduction Capture Volume`, `Bass Redirection Sub Gain Playback Volume` и `Speaker Cal ...`.
 
-### Быстрая установка на Ubuntu 26.04 через `.deb`
-Скачайте готовый `.deb` для **Ubuntu 26.04 (`amd64`)** со страницы [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest) или соберите локально:
+### Быстрая установка (готовые пакеты из Releases или локальная сборка)
+Скачайте готовые пакеты для **Ubuntu 26.04**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)** и **Arch Linux** со страницы [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest):
+
 ```bash
-# Вариант А: Установить скачанный .deb для Ubuntu 26.04
+# Ubuntu 26.04 LTS (amd64)
 sudo apt install ./sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
 
-# Вариант Б: Собрать и установить локально
-./packaging/build-deb.sh
-sudo apt install ./dist/sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
+# Debian 13 Trixie (amd64)
+sudo apt install ./sbx-command_0.1.0-1+debian13_amd64.deb
 
-# 2. Проверить карту, прошивку, мост PCIe и контролы ALSA
+# Fedora 45 (x86_64)
+sudo dnf install ./sbx-command-0.1.0-1.fc45.x86_64.rpm
+
+# openSUSE Tumbleweed / Leap 16.0 (x86_64)
+sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_tumbleweed.x86_64.rpm
+# или для Leap 16.0:
+sudo zypper --no-gpg-checks install ./sbx-command-0.1.0-1.opensuse_leap16.0.x86_64.rpm
+
+# Arch Linux (x86_64)
+sudo pacman -U ./sbx-command-0.1.0-1-x86_64.pkg.tar.zst
+```
+
+После установки:
+```bash
+# 1. Проверить карту, прошивку, мост PCIe и контролы ALSA
 sbx-diagnose
 
-# 3. Включить звук прямо сейчас (наушники или динамики)
+# 2. Включить звук прямо сейчас (наушники или динамики)
 sbx-fix-sound headphone
 
-# 4. (Опционально) Установить патч ядра ca0132 через DKMS
+# 3. (Опционально) Установить патч ядра ca0132 через DKMS
 sudo sbx-install-dkms
 
-# 5. Запустить GUI-приложение
+# 4. Запустить GUI-приложение
 sbx-command
 ```
 
-### Сборка из исходников
+### Сборка пакетов или из исходников
 ```bash
-sudo apt install build-essential rustc cargo pkg-config libasound2-dev libgtk-4-dev alsa-utils pciutils
+# Локальная сборка пакетов
+./packaging/build-deb.sh                 # Debian / Ubuntu (.deb)
+./packaging/build-rpm.sh                 # Fedora / openSUSE (.rpm)
+./packaging/build-arch.sh                # Arch Linux (.pkg.tar.zst, не от root)
+./packaging/build-distros-docker.sh      # Сборка пакетов Debian, Fedora 45, openSUSE и Arch в Docker
+
+# Или сборка напрямую через Cargo
 cd app
 cargo test
 cargo build --release
-./target/release/sbx-command           # или --demo для запуска без физической карты
+./target/release/sbx-command             # или --demo для запуска без физической карты
 ```
 
 ---
@@ -142,7 +183,7 @@ cargo build --release
 - `kernel/dkms/` — DKMS build & installer (`install-ae7-dkms.sh`)
 - `scripts/` — `diagnose-ae7.sh` and `fix-sound-now.sh`
 - `configs/` — WirePlumber (`51-ae7.conf`) and optional `modprobe.d` rules
-- `packaging/` — `.deb` builder (`build-deb.sh`), desktop entry, and SVG icon
+- `packaging/` — `.deb` (`build-deb.sh`), `.rpm` (`rpm/sbx-command.spec`, `build-rpm.sh`), Arch (`arch/PKGBUILD`, `build-arch.sh`), Docker multi-distro builder (`build-distros-docker.sh`), desktop entry, and SVG icon
 
 ## License
 GPL-2.0-or-later

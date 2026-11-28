@@ -1,0 +1,82 @@
+# Maintainer: Contributors <termitll@users.noreply.github.com>
+pkgname=sbx-command
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Sound Blaster AE-7 Command Control Center and Linux CA0132 tools"
+arch=('x86_64')
+url="https://github.com/termitll/soundblaster-ae7-command"
+license=('GPL-2.0-or-later')
+depends=('alsa-lib' 'gtk4' 'alsa-utils' 'pciutils')
+makedepends=('cargo' 'pkgconf')
+optdepends=(
+  'dkms: build and install extended CA0132 kernel driver patch'
+  'linux-headers: kernel headers required by DKMS'
+  'linux-firmware: CA0132 DSP firmware (ctefx.bin)'
+)
+backup=('etc/wireplumber/wireplumber.conf.d/51-ae7.conf')
+options=('!lto' '!debug')
+install=sbx-command.install
+source=("$pkgname-$pkgver.tar.gz::https://github.com/termitll/soundblaster-ae7-command/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+_srcdir() {
+  if [[ -d "$srcdir/$pkgname-$pkgver" ]]; then
+    printf '%s\n' "$srcdir/$pkgname-$pkgver"
+  else
+    printf '%s\n' "$srcdir/soundblaster-ae7-command-$pkgver"
+  fi
+}
+
+build() {
+  local src
+  src="$(_srcdir)"
+  cd "$src"
+
+  local cargo_args=(--manifest-path app/Cargo.toml --release --locked)
+  if [[ -d vendor && -f .cargo/config.toml ]]; then
+    cargo_args+=(--offline)
+  fi
+  cargo build "${cargo_args[@]}"
+}
+
+package() {
+  local src
+  src="$(_srcdir)"
+  cd "$src"
+
+  install -d -m 0755 \
+    "$pkgdir/usr/bin" \
+    "$pkgdir/usr/lib/sbx-command" \
+    "$pkgdir/usr/share/applications" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps" \
+    "$pkgdir/usr/share/sbx-command/wireplumber" \
+    "$pkgdir/usr/share/sbx-command/modprobe.d" \
+    "$pkgdir/usr/share/sbx-command/kernel/patches" \
+    "$pkgdir/usr/share/sbx-command/kernel/dkms" \
+    "$pkgdir/usr/share/doc/$pkgname" \
+    "$pkgdir/etc/wireplumber/wireplumber.conf.d"
+
+  install -m 0755 app/target/release/sbx-command "$pkgdir/usr/bin/sbx-command"
+
+  install -m 0755 scripts/diagnose-ae7.sh "$pkgdir/usr/lib/sbx-command/diagnose-ae7.sh"
+  install -m 0755 scripts/fix-sound-now.sh "$pkgdir/usr/lib/sbx-command/fix-sound-now.sh"
+  ln -s ../lib/sbx-command/diagnose-ae7.sh "$pkgdir/usr/bin/sbx-diagnose"
+  ln -s ../lib/sbx-command/fix-sound-now.sh "$pkgdir/usr/bin/sbx-fix-sound"
+
+  install -m 0644 packaging/sbx-command.desktop "$pkgdir/usr/share/applications/sbx-command.desktop"
+  install -m 0644 packaging/sbx-command.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/sbx-command.svg"
+
+  install -m 0644 configs/wireplumber/51-ae7.conf "$pkgdir/usr/share/sbx-command/wireplumber/51-ae7.conf"
+  install -m 0644 configs/wireplumber/51-ae7.conf "$pkgdir/etc/wireplumber/wireplumber.conf.d/51-ae7.conf"
+  install -m 0644 configs/modprobe.d/ae7-hda.conf "$pkgdir/usr/share/sbx-command/modprobe.d/ae7-hda.conf"
+
+  install -m 0644 kernel/patches/0001-ca0132-ae7-sbc-controls.patch \
+    "$pkgdir/usr/share/sbx-command/kernel/patches/0001-ca0132-ae7-sbc-controls.patch"
+  install -m 0644 kernel/dkms/Kbuild "$pkgdir/usr/share/sbx-command/kernel/dkms/Kbuild"
+  install -m 0644 kernel/dkms/Makefile "$pkgdir/usr/share/sbx-command/kernel/dkms/Makefile"
+  install -m 0644 kernel/dkms/dkms.conf "$pkgdir/usr/share/sbx-command/kernel/dkms/dkms.conf"
+  install -m 0755 kernel/dkms/install-ae7-dkms.sh "$pkgdir/usr/share/sbx-command/kernel/dkms/install-ae7-dkms.sh"
+  ln -s ../share/sbx-command/kernel/dkms/install-ae7-dkms.sh "$pkgdir/usr/bin/sbx-install-dkms"
+
+  install -m 0644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+}

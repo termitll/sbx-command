@@ -22,9 +22,14 @@ OUT_DIR="$REPO_DIR/dist"
 OUT_DEB="$OUT_DIR/${PKG_NAME}_${FULL_VER}_${ARCH}.deb"
 
 echo "[1/5] Building Rust release binary..."
-cargo build --manifest-path "$REPO_DIR/app/Cargo.toml" --release
+TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_DIR/app/target}"
+CARGO_ARGS=(--manifest-path "$REPO_DIR/app/Cargo.toml" --release --locked)
+if [[ "${CARGO_NET_OFFLINE:-false}" == "true" ]]; then
+  CARGO_ARGS+=(--offline)
+fi
+cargo build "${CARGO_ARGS[@]}"
 
-BIN_SRC="$REPO_DIR/app/target/release/sbx-command"
+BIN_SRC="$TARGET_DIR/release/sbx-command"
 if [[ ! -x "$BIN_SRC" ]]; then
   echo "[ERROR] Missing compiled binary at $BIN_SRC"
   exit 1
@@ -109,10 +114,10 @@ Architecture: $ARCH
 Maintainer: Local User <ter@localhost>
 Installed-Size: $INSTALLED_KB
 Depends: ${SHLIBS_DEP}, alsa-utils, pciutils
-Recommends: dkms, build-essential, curl, patch, linux-firmware
+Recommends: dkms, build-essential, curl, patch, linux-firmware | firmware-misc-nonfree
 Description: Sound Blaster AE-7 Command Control Center and Linux CA0132 Tools
  Native Rust + GTK4 + ALSA control center replicating Sound Blaster Command
- for the Creative Sound Blaster AE-7 (CA0132 HDA codec) on Ubuntu.
+ for the Creative Sound Blaster AE-7 (CA0132 HDA codec) on Debian and Ubuntu.
  Includes SBX Acoustic Engine, 10-band EQ + Preamp, Headphone Gain,
  SABRE DAC Filters, Direct Mode, CrystalVoice, PipeWire/WirePlumber fix,
  and optional DKMS kernel driver extension patches.

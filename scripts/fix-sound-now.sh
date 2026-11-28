@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Immediate runtime sound fix for Sound Blaster AE-7 on Ubuntu (no driver rewrite needed).
+# Immediate runtime sound fix for Sound Blaster AE-7 on Linux (no driver rewrite needed).
 # Usage:
 #   ./scripts/fix-sound-now.sh headphone   # Route audio to Headphones (6.3mm / rear HP jack)
 #   ./scripts/fix-sound-now.sh speakers    # Route audio to rear Line-Out / Speakers
