@@ -8,9 +8,18 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 PKG_NAME="sbx-command"
 PKG_VER="0.1.0"
 PKG_REV="1"
+DISTRO_TAG=""
+if [[ -r /etc/os-release ]]; then
+  # shellcheck disable=SC1091
+  source /etc/os-release
+  if [[ -n "${ID:-}" && -n "${VERSION_ID:-}" ]]; then
+    DISTRO_TAG="+${ID}${VERSION_ID}"
+  fi
+fi
+FULL_VER="${PKG_VER}-${PKG_REV}${DISTRO_TAG}"
 ARCH="$(dpkg --print-architecture)"
 OUT_DIR="$REPO_DIR/dist"
-OUT_DEB="$OUT_DIR/${PKG_NAME}_${PKG_VER}-${PKG_REV}_${ARCH}.deb"
+OUT_DEB="$OUT_DIR/${PKG_NAME}_${FULL_VER}_${ARCH}.deb"
 
 echo "[1/5] Building Rust release binary..."
 cargo build --manifest-path "$REPO_DIR/app/Cargo.toml" --release
@@ -93,7 +102,7 @@ INSTALLED_KB="$(du -sk "$ROOT" | awk '{print $1}')"
 echo "[4/5] Writing DEBIAN metadata..."
 cat > "$ROOT/DEBIAN/control" <<EOF
 Package: $PKG_NAME
-Version: ${PKG_VER}-${PKG_REV}
+Version: ${FULL_VER}
 Section: sound
 Priority: optional
 Architecture: $ARCH

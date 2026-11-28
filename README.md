@@ -48,11 +48,15 @@ flowchart LR
   - Fixes 6 ALSA `kcontrol.put` return-value bugs (`0` instead of `1`) that blocked `SNDRV_CTL_EVENT_MASK_VALUE` notifications.
   - Exposes `EQ Preamp Playback Volume`, `Direct Mode Playback Switch`, `FX: Noise Reduction Capture Volume`, `Bass Redirection Sub Gain Playback Volume`, and per-channel `Speaker Cal ...` gain/delay controls.
 
-### Quick Start (Ubuntu / Debian `.deb`)
+### Quick Start (Ubuntu 26.04 `.deb` from Releases or Local Build)
+Download the prebuilt `.deb` for **Ubuntu 26.04 (`amd64`)** from [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest), or build it locally:
 ```bash
-# 1. Build and install the .deb package
+# Option A: Install downloaded Ubuntu 26.04 .deb
+sudo apt install ./sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
+
+# Option B: Build and install locally
 ./packaging/build-deb.sh
-sudo apt install ./dist/sbx-command_0.1.0-1_amd64.deb
+sudo apt install ./dist/sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
 
 # 2. Diagnose hardware, firmware, PCIe bridge, and ALSA controls
 sbx-diagnose
@@ -98,11 +102,15 @@ cargo build --release
   - Исправляет 6 багов возврата `0` вместо `1` в ALSA `.put`-обработчиках `ca0132`.
   - Добавляет контролы `EQ Preamp Playback Volume`, `Direct Mode Playback Switch`, `FX: Noise Reduction Capture Volume`, `Bass Redirection Sub Gain Playback Volume` и `Speaker Cal ...`.
 
-### Быстрая установка на Ubuntu через `.deb`
+### Быстрая установка на Ubuntu 26.04 через `.deb`
+Скачайте готовый `.deb` для **Ubuntu 26.04 (`amd64`)** со страницы [GitHub Releases](https://github.com/termitll/soundblaster-ae7-command/releases/latest) или соберите локально:
 ```bash
-# 1. Собрать и установить .deb-пакет
+# Вариант А: Установить скачанный .deb для Ubuntu 26.04
+sudo apt install ./sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
+
+# Вариант Б: Собрать и установить локально
 ./packaging/build-deb.sh
-sudo apt install ./dist/sbx-command_0.1.0-1_amd64.deb
+sudo apt install ./dist/sbx-command_0.1.0-1+ubuntu26.04_amd64.deb
 
 # 2. Проверить карту, прошивку, мост PCIe и контролы ALSA
 sbx-diagnose
