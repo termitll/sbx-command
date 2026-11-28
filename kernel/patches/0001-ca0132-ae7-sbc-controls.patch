@@ -1,0 +1,468 @@
+--- a/sound/hda/codecs/ca0132.c	2026-11-28 20:33:27.991614748 +0500
++++ b/sound/hda/codecs/ca0132.c	2026-11-28 20:35:42.866169521 +0500
+@@ -151,6 +151,9 @@
+ 	SPEAKER_FULL_RANGE_REAR,
+ 	BASS_REDIRECTION,
+ 	BASS_REDIRECTION_XOVER,
++	BASS_REDIRECTION_SUB_GAIN,
++	NOISE_REDUCTION_LEVEL,
++	DIRECT_MODE,
+ #define EFFECTS_COUNT  (EFFECT_END_NID - EFFECT_START_NID)
+ };
+ 
+@@ -300,6 +303,19 @@
+ 	EQUALIZER_BAND_7,
+ 	EQUALIZER_BAND_8,
+ 	EQUALIZER_BAND_9,
++	EQUALIZER_PREAMP,
++	SPK_CAL_FL_VOL,
++	SPK_CAL_FR_VOL,
++	SPK_CAL_C_VOL,
++	SPK_CAL_LFE_VOL,
++	SPK_CAL_RL_VOL,
++	SPK_CAL_RR_VOL,
++	SPK_CAL_FL_DELAY,
++	SPK_CAL_FR_DELAY,
++	SPK_CAL_C_DELAY,
++	SPK_CAL_LFE_DELAY,
++	SPK_CAL_RL_DELAY,
++	SPK_CAL_RR_DELAY,
+ 	TUNING_CTL_END_NID
+ #define TUNING_CTLS_COUNT  (TUNING_CTL_END_NID - TUNING_CTL_START_NID)
+ };
+@@ -410,6 +426,110 @@
+ 	  .req = 20,
+ 	  .direct = EFX_DIR_OUT,
+ 	  .def_val = 0x00000000
++	},
++	{ .name = "EQ Preamp",
++	  .parent_nid = EQUALIZER,
++	  .nid = EQUALIZER_PREAMP,
++	  .mid = 0x96,
++	  .req = 10,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Front L",
++	  .parent_nid = EQUALIZER,
++	  .nid = SPK_CAL_FL_VOL,
++	  .mid = 0x96,
++	  .req = 0x21,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Front R",
++	  .parent_nid = EQUALIZER,
++	  .nid = SPK_CAL_FR_VOL,
++	  .mid = 0x96,
++	  .req = 0x22,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Center",
++	  .parent_nid = EQUALIZER,
++	  .nid = SPK_CAL_C_VOL,
++	  .mid = 0x96,
++	  .req = 0x23,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal LFE",
++	  .parent_nid = EQUALIZER,
++	  .nid = SPK_CAL_LFE_VOL,
++	  .mid = 0x96,
++	  .req = 0x24,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Rear L",
++	  .parent_nid = EQUALIZER,
++	  .nid = SPK_CAL_RL_VOL,
++	  .mid = 0x96,
++	  .req = 0x25,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Rear R",
++	  .parent_nid = EQUALIZER,
++	  .nid = SPK_CAL_RR_VOL,
++	  .mid = 0x96,
++	  .req = 0x26,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Front L Delay",
++	  .parent_nid = SPK_CAL_FL_DELAY,
++	  .nid = SPK_CAL_FL_DELAY,
++	  .mid = 0x96,
++	  .req = 0x31,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Front R Delay",
++	  .parent_nid = SPK_CAL_FL_DELAY,
++	  .nid = SPK_CAL_FR_DELAY,
++	  .mid = 0x96,
++	  .req = 0x32,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Center Delay",
++	  .parent_nid = SPK_CAL_FL_DELAY,
++	  .nid = SPK_CAL_C_DELAY,
++	  .mid = 0x96,
++	  .req = 0x33,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal LFE Delay",
++	  .parent_nid = SPK_CAL_FL_DELAY,
++	  .nid = SPK_CAL_LFE_DELAY,
++	  .mid = 0x96,
++	  .req = 0x34,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Rear L Delay",
++	  .parent_nid = SPK_CAL_FL_DELAY,
++	  .nid = SPK_CAL_RL_DELAY,
++	  .mid = 0x96,
++	  .req = 0x35,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
++	},
++	{ .name = "Speaker Cal Rear R Delay",
++	  .parent_nid = SPK_CAL_FL_DELAY,
++	  .nid = SPK_CAL_RR_DELAY,
++	  .mid = 0x96,
++	  .req = 0x36,
++	  .direct = EFX_DIR_OUT,
++	  .def_val = 0x00000000
+ 	}
+ };
+ #endif
+@@ -1121,6 +1241,10 @@
+ 	unsigned char smart_volume_setting;
+ 	unsigned char bass_redirection_val;
+ 	long bass_redirect_xover_freq;
++	long bass_redirect_sub_gain_val;
++	long nr_level_val;
++	unsigned char direct_mode_val;
++	unsigned char direct_mode_saved_outfx;
+ 	long fx_ctl_val[EFFECT_LEVEL_SLIDERS];
+ 	long xbass_xover_freq;
+ 	long eq_preset_val;
+@@ -4306,7 +4430,7 @@
+ 	idx = *valp;
+ 	tuning_ctl_set(codec, nid, mic_svm_vals_lookup, idx);
+ 
+-	return 0;
++	return 1;
+ }
+ 
+ static int equalizer_ctl_info(struct snd_kcontrol *kcontrol,
+@@ -4344,6 +4468,50 @@
+ 	return 1;
+ }
+ 
++/* Speaker delay values 0ms..25ms in IEEE-754 seconds (0.000f .. 0.025f). */
++static const unsigned int speaker_delay_ms_lookup[] = {
++	0x00000000, 0x3a83126f, 0x3b03126f, 0x3b449ba6, 0x3b83126f,
++	0x3ba3d70a, 0x3bc49ba6, 0x3be56042, 0x3c03126f, 0x3c1374bc,
++	0x3c23d70a, 0x3c343958, 0x3c449ba6, 0x3c54fdf4, 0x3c656042,
++	0x3c75c28f, 0x3c83126f, 0x3c8b4396, 0x3c9374bc, 0x3c9ba5e3,
++	0x3ca3d70a, 0x3cac0831, 0x3cb43958, 0x3cbc6a7f, 0x3cc49ba6,
++	0x3ccccccc
++};
++
++static int speaker_delay_ctl_info(struct snd_kcontrol *kcontrol,
++				  struct snd_ctl_elem_info *uinfo)
++{
++	uinfo->type = SNDRV_CTL_ELEM_TYPE_INTEGER;
++	uinfo->count = 1;
++	uinfo->value.integer.min = 0;
++	uinfo->value.integer.max = 25;
++	uinfo->value.integer.step = 1;
++
++	return 0;
++}
++
++static int speaker_delay_ctl_put(struct snd_kcontrol *kcontrol,
++				 struct snd_ctl_elem_value *ucontrol)
++{
++	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
++	struct ca0132_spec *spec = codec->spec;
++	hda_nid_t nid = get_amp_nid(kcontrol);
++	long *valp = ucontrol->value.integer.value;
++	int idx;
++
++	if (*valp < 0 || *valp > 25)
++		return -EINVAL;
++
++	idx = nid - TUNING_CTL_START_NID;
++	if (spec->cur_ctl_vals[idx] == *valp)
++		return 0;
++
++	spec->cur_ctl_vals[idx] = *valp;
++	tuning_ctl_set(codec, nid, speaker_delay_ms_lookup, *valp);
++
++	return 1;
++}
++
+ static const SNDRV_CTL_TLVD_DECLARE_DB_SCALE(voice_focus_db_scale, 2000, 100, 0);
+ static const SNDRV_CTL_TLVD_DECLARE_DB_SCALE(eq_db_scale, -2400, 100, 0);
+ 
+@@ -4378,6 +4546,11 @@
+ 		knew.put = equalizer_ctl_put;
+ 		knew.tlv.p = eq_db_scale;
+ 		break;
++	case SPK_CAL_FL_DELAY:
++		knew.info = speaker_delay_ctl_info;
++		knew.get = tuning_ctl_get;
++		knew.put = speaker_delay_ctl_put;
++		break;
+ 	default:
+ 		return 0;
+ 	}
+@@ -4415,9 +4588,13 @@
+ 	/* SVM level defaults to 0.74. */
+ 	spec->cur_ctl_vals[SVM_LEVEL - TUNING_CTL_START_NID] = 74;
+ 
+-	/* EQ defaults to 0dB. */
+-	for (i = 2; i < TUNING_CTLS_COUNT; i++)
+-		spec->cur_ctl_vals[i] = 24;
++	/* EQ, preamp, and speaker level trims default to 0dB; delays to 0ms. */
++	for (i = 2; i < TUNING_CTLS_COUNT; i++) {
++		if (ca0132_tuning_ctls[i].parent_nid == SPK_CAL_FL_DELAY)
++			spec->cur_ctl_vals[i] = 0;
++		else
++			spec->cur_ctl_vals[i] = 24;
++	}
+ }
+ #endif /*ENABLE_TUNING_CONTROLS*/
+ 
+@@ -5712,7 +5889,7 @@
+ 	else
+ 		ca0132_alt_slider_ctl_set(codec, nid, float_xbass_xover_lookup, idx);
+ 
+-	return 0;
++	return 1;
+ }
+ 
+ static int ca0132_alt_effect_slider_put(struct snd_kcontrol *kcontrol,
+@@ -5734,7 +5911,7 @@
+ 	idx = *valp;
+ 	ca0132_alt_slider_ctl_set(codec, nid, float_zero_to_one_lookup, idx);
+ 
+-	return 0;
++	return 1;
+ }
+ 
+ 
+@@ -6290,6 +6467,11 @@
+ 		return 0;
+ 	}
+ 
++	if (nid == DIRECT_MODE) {
++		*valp = spec->direct_mode_val;
++		return 0;
++	}
++
+ 	return 0;
+ }
+ 
+@@ -6366,7 +6548,7 @@
+ 		if (spec->cur_out_type == SPEAKER_OUT)
+ 			ca0132_alt_set_full_range_speaker(codec);
+ 
+-		return 0;
++		return 1;
+ 	}
+ 
+ 	if (nid == BASS_REDIRECTION) {
+@@ -6374,7 +6556,31 @@
+ 		if (spec->cur_out_type == SPEAKER_OUT)
+ 			ca0132_alt_surround_set_bass_redirection(codec, *valp);
+ 
+-		return 0;
++		return 1;
++	}
++
++	if (nid == DIRECT_MODE) {
++		unsigned char next = *valp ? 1 : 0;
++		struct snd_kcontrol *kctl;
++
++		if (spec->direct_mode_val == next)
++			return 0;
++
++		spec->direct_mode_val = next;
++		if (next) {
++			spec->direct_mode_saved_outfx =
++				spec->effects_switch[PLAY_ENHANCEMENT - EFFECT_START_NID];
++			spec->effects_switch[PLAY_ENHANCEMENT - EFFECT_START_NID] = 0;
++		} else {
++			spec->effects_switch[PLAY_ENHANCEMENT - EFFECT_START_NID] =
++				spec->direct_mode_saved_outfx;
++		}
++		ca0132_pe_switch_set(codec);
++		kctl = snd_hda_find_mixer_ctl(codec, "Enable OutFX Playback Switch");
++		if (kctl)
++			snd_ctl_notify(codec->card, SNDRV_CTL_EVENT_MASK_VALUE, &kctl->id);
++
++		return 1;
+ 	}
+ 
+ 	return 1;
+@@ -6783,6 +6989,114 @@
+ 			snd_ctl_new1(&knew, codec));
+ }
+ 
++static int ca0132_alt_nr_level_get(struct snd_kcontrol *kcontrol,
++				   struct snd_ctl_elem_value *ucontrol)
++{
++	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
++	struct ca0132_spec *spec = codec->spec;
++
++	ucontrol->value.integer.value[0] = spec->nr_level_val;
++	return 0;
++}
++
++static int ca0132_alt_nr_level_put(struct snd_kcontrol *kcontrol,
++				   struct snd_ctl_elem_value *ucontrol)
++{
++	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
++	struct ca0132_spec *spec = codec->spec;
++	long val = ucontrol->value.integer.value[0];
++
++	if (val < 0 || val > 100)
++		return -EINVAL;
++	if (spec->nr_level_val == val)
++		return 0;
++
++	spec->nr_level_val = val;
++	snd_hda_power_up(codec);
++	dspio_set_param(codec, 0x95, 0x20, 5,
++			&(float_zero_to_one_lookup[val]), sizeof(unsigned int));
++	snd_hda_power_down(codec);
++	return 1;
++}
++
++static int ca0132_alt_add_nr_level_slider(struct hda_codec *codec)
++{
++	const char *namestr = "FX: Noise Reduction Capture Volume";
++	struct snd_kcontrol_new knew =
++		HDA_CODEC_VOLUME_MONO(namestr, NOISE_REDUCTION_LEVEL, 1, 0,
++				HDA_INPUT);
++
++	knew.tlv.c = NULL;
++	knew.access = SNDRV_CTL_ELEM_ACCESS_READWRITE;
++	knew.info = ca0132_alt_effect_slider_info;
++	knew.get = ca0132_alt_nr_level_get;
++	knew.put = ca0132_alt_nr_level_put;
++
++	return snd_hda_ctl_add(codec, NOISE_REDUCTION_LEVEL,
++			       snd_ctl_new1(&knew, codec));
++}
++
++static int ca0132_alt_add_direct_mode_switch(struct hda_codec *codec)
++{
++	const char *namestr = "Direct Mode Playback Switch";
++	struct snd_kcontrol_new knew =
++		CA0132_CODEC_MUTE_MONO(namestr, DIRECT_MODE, 1, HDA_OUTPUT);
++
++	return snd_hda_ctl_add(codec, DIRECT_MODE,
++			       snd_ctl_new1(&knew, codec));
++}
++
++#ifdef ENABLE_TUNING_CONTROLS
++static int ca0132_alt_sub_gain_get(struct snd_kcontrol *kcontrol,
++				   struct snd_ctl_elem_value *ucontrol)
++{
++	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
++	struct ca0132_spec *spec = codec->spec;
++
++	ucontrol->value.integer.value[0] = spec->bass_redirect_sub_gain_val;
++	return 0;
++}
++
++static int ca0132_alt_sub_gain_put(struct snd_kcontrol *kcontrol,
++				   struct snd_ctl_elem_value *ucontrol)
++{
++	struct hda_codec *codec = snd_kcontrol_chip(kcontrol);
++	struct ca0132_spec *spec = codec->spec;
++	long val = ucontrol->value.integer.value[0];
++
++	if (val < 0 || val > 48)
++		return -EINVAL;
++	if (spec->bass_redirect_sub_gain_val == val)
++		return 0;
++
++	spec->bass_redirect_sub_gain_val = val;
++	snd_hda_power_up(codec);
++	dspio_set_param(codec, 0x96, 0x20, SPEAKER_BASS_REDIRECT_SUB_GAIN,
++			&(equalizer_vals_lookup[val]), sizeof(unsigned int));
++	snd_hda_power_down(codec);
++	return 1;
++}
++
++static int ca0132_alt_add_bass_redirection_sub_gain(struct hda_codec *codec)
++{
++	const char *namestr = "Bass Redirection Sub Gain Playback Volume";
++	struct snd_kcontrol_new knew =
++		HDA_CODEC_VOLUME_MONO(namestr, BASS_REDIRECTION_SUB_GAIN, 1, 0,
++				HDA_OUTPUT);
++
++	knew.access = SNDRV_CTL_ELEM_ACCESS_READWRITE |
++		      SNDRV_CTL_ELEM_ACCESS_TLV_READ;
++	knew.tlv.c = NULL;
++	knew.tlv.p = eq_db_scale;
++	knew.info = equalizer_ctl_info;
++	knew.get = ca0132_alt_sub_gain_get;
++	knew.put = ca0132_alt_sub_gain_put;
++
++	return snd_hda_ctl_add(codec, BASS_REDIRECTION_SUB_GAIN,
++			       snd_ctl_new1(&knew, codec));
++}
++#endif
++
+ /*
+  * Create an Input Source enumerated control for the alternate ca0132 codecs
+  * because the front microphone has no auto-detect, and Line-in has to be set
+@@ -7062,7 +7376,14 @@
+ 
+ 		err = ca0132_alt_add_effect_slider(codec, XBASS_XOVER,
+ 					"X-Bass Crossover", EFX_DIR_OUT);
++		if (err < 0)
++			return err;
+ 
++		err = ca0132_alt_add_nr_level_slider(codec);
++		if (err < 0)
++			return err;
++
++		err = ca0132_alt_add_direct_mode_switch(codec);
+ 		if (err < 0)
+ 			return err;
+ 	} else {
+@@ -7104,6 +7425,11 @@
+ 		err = ca0132_alt_add_bass_redirection_switch(codec);
+ 		if (err < 0)
+ 			return err;
++#ifdef ENABLE_TUNING_CONTROLS
++		err = ca0132_alt_add_bass_redirection_sub_gain(codec);
++		if (err < 0)
++			return err;
++#endif
+ 		err = ca0132_alt_add_mic_boost_enum(codec);
+ 		if (err < 0)
+ 			return err;
+@@ -8772,6 +9098,10 @@
+ 			spec->fx_ctl_val[i] = effect_slider_defaults[i];
+ 
+ 		spec->bass_redirect_xover_freq = 8;
++		spec->bass_redirect_sub_gain_val = 24;
++		spec->nr_level_val = 50;
++		spec->direct_mode_val = 0;
++		spec->direct_mode_saved_outfx = 1;
+ 	}
+ 
+ 	spec->voicefx_val = 0;

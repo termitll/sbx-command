@@ -1,0 +1,22 @@
+# Rust build artifacts
+/app/target/
+**/target/
+
+# Built packages
+/dist/
+*.deb
+
+# Kernel build intermediates
+*.o
+*.ko
+*.mod
+*.mod.c
+*.order
+*.symvers
+.tmp_versions/
+.*.cmd
+
+# Editor & OS files
+.DS_Store
+*.swp
+*~

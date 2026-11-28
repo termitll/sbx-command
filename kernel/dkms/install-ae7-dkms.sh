@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Builds and installs the extended snd-hda-codec-ca0132 DKMS module for Sound Blaster AE-7.
+# Supports both modern kernels (>= 6.17: sound/hda/codecs/ca0132.c) and older Ubuntu
+# kernels (5.10..6.16: sound/pci/hda/patch_ca0132.c).
+
+SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
+SCRIPT_DIR="$(cd "$(dirname "$SELF_PATH")" && pwd)"
+REPO_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
+PATCH_FILE="$REPO_DIR/kernel/patches/0001-ca0132-ae7-sbc-controls.patch"
+if [[ ! -f "$PATCH_FILE" && -f "/usr/share/sbx-command/kernel/patches/0001-ca0132-ae7-sbc-controls.patch" ]]; then
+  PATCH_FILE="/usr/share/sbx-command/kernel/patches/0001-ca0132-ae7-sbc-controls.patch"
+fi
+
+KVER="${1:-$(uname -r)}"
+KMAJOR="$(echo "$KVER" | cut -d. -f1)"
+KMINOR="$(echo "$KVER" | cut -d. -f2)"
+KTAG="v${KMAJOR}.${KMINOR}"
+
+SRC_DEST="/usr/src/ca0132-ae7-sbc-0.1.0"
+
+echo "=================================================="
+echo " Installing ca0132-ae7-sbc DKMS for kernel $KVER"
+echo "=================================================="
+
+if [[ ! -d "/lib/modules/$KVER/build" ]]; then
+  echo "[ERROR] Kernel headers not found at /lib/modules/$KVER/build"
+  echo "        Run: sudo apt-get install linux-headers-$KVER dkms build-essential"
+  exit 1
+fi
+
+TMP_STAGE="$(mktemp -d)"
+trap 'rm -rf "$TMP_STAGE"' EXIT
+
+mkdir -p "$TMP_STAGE/common" "$TMP_STAGE/codecs"
+cp "$SCRIPT_DIR/Kbuild" "$TMP_STAGE/Kbuild"
+cp "$SCRIPT_DIR/Makefile" "$TMP_STAGE/Makefile"
+cp "$SCRIPT_DIR/dkms.conf" "$TMP_STAGE/dkms.conf"
+
+BASE_STABLE="https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain"
+BASE_TORVALDS="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain"
+
+fetch_kfile() {
+  local rel="$1"
+  local out="$2"
+  curl -sfL "$BASE_STABLE/$rel?h=$KTAG" -o "$out" \
+    || curl -sfL "$BASE_TORVALDS/$rel?h=$KTAG" -o "$out"
+}
+
+if [[ "$KMAJOR" -gt 6 ]] || [[ "$KMAJOR" -eq 6 && "$KMINOR" -ge 17 ]]; then
+  echo "[i] Using >=6.17 HDA layout (sound/hda/codecs/ca0132.c)"
+  fetch_kfile "sound/hda/codecs/ca0132.c" "$TMP_STAGE/codecs/ca0132.c"
+  fetch_kfile "sound/hda/codecs/ca0132_regs.h" "$TMP_STAGE/codecs/ca0132_regs.h"
+  fetch_kfile "sound/hda/codecs/generic.h" "$TMP_STAGE/codecs/generic.h"
+  for hdr in hda_local.h hda_auto_parser.h hda_jack.h; do
+    fetch_kfile "sound/hda/common/$hdr" "$TMP_STAGE/common/$hdr"
+  done
+else
+  echo "[i] Using <=6.16 HDA layout (sound/pci/hda/patch_ca0132.c)"
+  fetch_kfile "sound/pci/hda/patch_ca0132.c" "$TMP_STAGE/codecs/ca0132.c"
+  fetch_kfile "sound/pci/hda/ca0132_regs.h" "$TMP_STAGE/codecs/ca0132_regs.h"
+  for hdr in hda_local.h hda_auto_parser.h hda_jack.h hda_generic.h; do
+    fetch_kfile "sound/pci/hda/$hdr" "$TMP_STAGE/common/$hdr"
+  done
+fi
+
+echo "[i] Applying Sound Blaster Command extension patch..."
+if ! (cd "$TMP_STAGE/codecs" && patch -p4 < "$PATCH_FILE"); then
+  echo "[!] Clean patch failed on $KTAG; retrying with fuzz=3..."
+  (cd "$TMP_STAGE/codecs" && patch -p4 -F 3 < "$PATCH_FILE")
+fi
+
+echo "[i] Running test build before registering DKMS..."
+make -C "$TMP_STAGE" KVER="$KVER" all
+make -C "$TMP_STAGE" KVER="$KVER" clean
+
+echo "[i] Installing DKMS source tree to $SRC_DEST..."
+sudo rm -rf "$SRC_DEST"
+sudo cp -r "$TMP_STAGE" "$SRC_DEST"
+
+sudo dkms remove -m ca0132-ae7-sbc -v 0.1.0 --all >/dev/null 2>&1 || true
+sudo dkms add -m ca0132-ae7-sbc -v 0.1.0
+sudo dkms build -m ca0132-ae7-sbc -v 0.1.0 -k "$KVER"
+sudo dkms install -m ca0132-ae7-sbc -v 0.1.0 -k "$KVER" --force
+sudo depmod -a "$KVER"
+
+echo "[OK] Installed ca0132-ae7-sbc/0.1.0 for kernel $KVER."
+echo "     Reboot (or reload snd_hda_codec_ca0132) to activate new ALSA controls."
