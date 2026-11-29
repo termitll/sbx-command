@@ -321,5 +321,26 @@ mod ffi_tests {
         assert!(sbz_str.contains(r#""has_sound_filter":false"#), "{sbz_str}");
         assert!(sbz_str.contains(r#""has_front_mic":true"#), "{sbz_str}");
         sbx_core_free(h_sbz);
+
+        let ae9 = CString::new("ae9").unwrap();
+        let h_ae9 = sbx_core_new_with_model(std::ptr::null(), true, ae9.as_ptr());
+        let ae9_ptr = sbx_core_state_json(h_ae9);
+        let ae9_str = unsafe { CStr::from_ptr(ae9_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(ae9_ptr);
+        assert!(ae9_str.contains(r#""has_capture":false"#), "{ae9_str}");
+        assert!(ae9_str.contains(r#""has_sbx_dsp":true"#), "{ae9_str}");
+        sbx_core_free(h_ae9);
+
+        let fxv2 = CString::new("fxv2").unwrap();
+        let h_fxv2 = sbx_core_new_with_model(std::ptr::null(), true, fxv2.as_ptr());
+        let side_op = CString::new(r#"{"SideVol":55}"#).unwrap();
+        let sres_ptr = sbx_core_apply_op_json(h_fxv2, side_op.as_ptr());
+        sbx_core_string_free(sres_ptr);
+        let fx_ptr = sbx_core_state_json(h_fxv2);
+        let fx_str = unsafe { CStr::from_ptr(fx_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(fx_ptr);
+        assert!(fx_str.contains(r#""has_sbx_dsp":false"#), "{fx_str}");
+        assert!(fx_str.contains(r#""side_vol":55"#), "{fx_str}");
+        sbx_core_free(h_fxv2);
     }
 }

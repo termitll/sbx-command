@@ -16,7 +16,7 @@ use gtk4::{
 
 use crate::alsa_backend::{AudioBackend, ControlOp, RawControlInfo, create_backend_with_demo_model};
 use crate::i18n::text;
-use crate::model::{Ae7State, CardModel, SbxProfile, master_percent};
+use crate::model::{Ae7State, CardModel, DriverFamily, SbxProfile, master_percent};
 use crate::settings::{
     AppSettings, Lang, ThemePreference, load_settings, resolve_is_dark, save_settings,
 };
@@ -154,6 +154,15 @@ headerbar {
     background-color: #e3222b;
     border-color: #ff4d56;
     color: #ffffff;
+}
+.sbx-banner-warn {
+    background-color: rgba(241, 196, 15, 0.14);
+    border: 1px solid rgba(241, 196, 15, 0.35);
+    color: #f8cf4e;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    font-weight: 600;
 }
 .sbx-badge-ok {
     background-color: rgba(46, 204, 113, 0.18);
@@ -330,6 +339,15 @@ headerbar {
     background-color: #d41c26;
     border-color: #b8141d;
     color: #ffffff;
+}
+.sbx-banner-warn {
+    background-color: rgba(217, 130, 0, 0.12);
+    border: 1px solid rgba(217, 130, 0, 0.32);
+    color: #8a4b00;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    font-weight: 600;
 }
 .sbx-badge-ok {
     background-color: rgba(24, 158, 82, 0.14);
@@ -814,14 +832,29 @@ pub fn build_and_present(
                 ));
             }
             let ext_ok = s.caps.has_eq_preamp && s.caps.has_direct_mode;
-            cap_lbl.set_text(if ext_ok { t.cap_extended } else { t.cap_stock });
+            cap_lbl.set_text(match s.driver_family {
+                DriverFamily::RealtekHda => t.cap_realtek,
+                DriverFamily::UsbAudio => t.cap_usb,
+                DriverFamily::Ca0132 => {
+                    if s.card_model == CardModel::Ae9 && !ext_ok {
+                        t.cap_ae9
+                    } else if ext_ok {
+                        t.cap_extended
+                    } else {
+                        t.cap_stock
+                    }
+                }
+            });
             sidebar_hw_lbl.set_text(&s.backend_label);
 
+            spk_btn.set_sensitive(s.caps.has_output_select);
+            hp_btn.set_sensitive(s.caps.has_output_select);
             if s.output_target == 0 {
                 spk_btn.set_active(true);
             } else {
                 hp_btn.set_active(true);
             }
+            footer_direct_sw.set_sensitive(s.caps.has_direct_mode);
             footer_direct_sw.set_active(s.direct_mode);
             footer_master_sw.set_active(s.master_unmuted);
             footer_master_scale.set_range(0.0, s.master_vol_max.max(1) as f64);
@@ -979,6 +1012,25 @@ fn make_nav_btn(
     });
 
     (btn, lbl)
+}
+
+pub(crate) fn sync_dropdown_options(
+    dd: &DropDown,
+    cache: &RefCell<Vec<String>>,
+    options: &[&str],
+    selected: usize,
+) {
+    let changed = {
+        let prev = cache.borrow();
+        prev.len() != options.len() || prev.iter().zip(options.iter()).any(|(a, b)| a != *b)
+    };
+    if changed {
+        dd.set_model(Some(&StringList::new(options)));
+        *cache.borrow_mut() = options.iter().map(|s| (*s).to_string()).collect();
+    }
+    if !options.is_empty() {
+        dd.set_selected(selected.min(options.len() - 1) as u32);
+    }
 }
 
 #[allow(dead_code)]

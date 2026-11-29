@@ -27,7 +27,9 @@ fn main() {
                         demo_model = parsed;
                         force_demo = true;
                     } else {
-                        eprintln!("Unknown --demo-model '{m}' (expected: ae7, ae5, sbz)");
+                        eprintln!(
+                            "Unknown --demo-model '{m}' (expected: ae7, ae5, ae9, sbz, fxv2, fxpro)"
+                        );
                         std::process::exit(2);
                     }
                 } else {
@@ -50,13 +52,13 @@ fn main() {
             }
             "--help" | "-h" => {
                 println!(
-                    "sbx-command — Sound Blaster Command Control Center (Rust + ALSA + GTK4)\n\
-                     Usage: sbx-command [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|sbz] [--check] [--lang en|ru]\n\
+                    "sbx-command — Sound Blaster Control Center (Rust + ALSA + GTK4)\n\
+                     Usage: sbx-command [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang en|ru]\n\
                      \n\
                      Options:\n\
                        --card <id>           Target specific ALSA card index or name (e.g. Creative)\n\
                        --demo                Run with hardware simulator backend\n\
-                       --demo-model <model>  Select simulated card profile: ae7, ae5, sbz (implies --demo)\n\
+                       --demo-model <model>  Select simulated card: ae7, ae5, ae9, sbz, fxv2, fxpro (implies --demo)\n\
                        --check               Run CLI diagnostics + profile check and exit\n\
                        --lang en|ru          Override interface language"
                 );
@@ -92,10 +94,18 @@ fn main() {
         let profiles = load_all_profiles();
         println!("Loaded {} SBX profiles.", profiles.len());
         if state.is_demo {
-            let _ = backend.apply(ControlOp::OutputTarget(1));
-            let _ = backend.apply(ControlOp::DirectMode(true));
-            assert!(backend.state().direct_mode);
-            assert!(!backend.state().out_fx_enabled);
+            if state.caps.has_output_select {
+                let _ = backend.apply(ControlOp::OutputTarget(1));
+            }
+            if state.caps.has_direct_mode {
+                let _ = backend.apply(ControlOp::DirectMode(true));
+                assert!(backend.state().direct_mode);
+                assert!(!backend.state().out_fx_enabled);
+            }
+            if state.caps.has_side_channel {
+                backend.apply(ControlOp::SideVol(55)).unwrap();
+                assert_eq!(backend.state().side_vol, 55);
+            }
             if state.caps.has_led_strip {
                 backend.apply(ControlOp::LedStripColor(0, 229, 255)).unwrap();
                 backend.apply(ControlOp::LedStripCount(24)).unwrap();

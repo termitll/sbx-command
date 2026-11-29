@@ -13,6 +13,9 @@ pub struct Text {
     pub badge_live_prefix: &'static str,
     pub cap_extended: &'static str,
     pub cap_stock: &'static str,
+    pub cap_realtek: &'static str,
+    pub cap_usb: &'static str,
+    pub cap_ae9: &'static str,
 
     pub theme_label: &'static str,
     pub theme_system: &'static str,
@@ -40,6 +43,7 @@ pub struct Text {
     pub sbx_profile_placeholder: &'static str,
     pub sbx_save_profile: &'static str,
     pub sbx_profile_active: &'static str,
+    pub sbx_no_hw_banner: &'static str,
 
     pub fx_surround: &'static str,
     pub fx_surround_desc: &'static str,
@@ -62,6 +66,7 @@ pub struct Text {
     pub eq_preamp: &'static str,
     pub eq_preamp_ok: &'static str,
     pub eq_preamp_missing: &'static str,
+    pub eq_no_hw_banner: &'static str,
     pub eq_presets: [&'static str; 10],
 
     // Playback Tab
@@ -116,6 +121,8 @@ pub struct Text {
     pub rec_aec_ok: &'static str,
     pub rec_aec_disabled: &'static str,
     pub rec_voicefx: &'static str,
+    pub rec_ae9_disabled_banner: &'static str,
+    pub rec_no_cv_banner: &'static str,
     pub input_sources: [&'static str; 3],
 
     // Mixer & Diagnostics Tab
@@ -124,6 +131,7 @@ pub struct Text {
     pub mix_surround: &'static str,
     pub mix_center: &'static str,
     pub mix_lfe: &'static str,
+    pub mix_side: &'static str,
     pub mix_wuh: &'static str,
     pub diag_title: &'static str,
     pub diag_rescan: &'static str,
@@ -151,14 +159,17 @@ pub struct Text {
 
 pub const EN: Text = Text {
     app_title: "Sound Blaster Command",
-    app_subtitle: "CA0132 Linux Control Center",
+    app_subtitle: "Linux Control Center",
     status_ready: "Ready",
-    status_applied: "Applied to CA0132",
+    status_applied: "Applied to hardware",
     status_rescanned: "Rescanned ALSA hardware",
     badge_demo: "Simulator",
     badge_live_prefix: "Live Hardware",
     cap_extended: "Extended DKMS",
     cap_stock: "Stock ca0132",
+    cap_realtek: "Realtek HDA",
+    cap_usb: "USB Audio (ALC4082)",
+    cap_ae9: "AE-9 (sb-ae9)",
 
     theme_label: "Theme",
     theme_system: "System",
@@ -185,6 +196,7 @@ pub const EN: Text = Text {
     sbx_profile_placeholder: "Custom profile name (e.g. Valorant)...",
     sbx_save_profile: "Save Profile",
     sbx_profile_active: "Profile active",
+    sbx_no_hw_banner: "Realtek HDA / USB Audigy Fx cards do not contain a Sound Core3D DSP chip: SBX effects run only as Windows APOs. Use Playback / Recording / Mixer below for hardware controls, or EasyEffects for software DSP on PipeWire.",
 
     fx_surround: "Surround",
     fx_surround_desc: "Expands soundstage depth and 3D positional spatial immersion",
@@ -206,6 +218,7 @@ pub const EN: Text = Text {
     eq_preamp: "Preamp",
     eq_preamp_ok: "Hardware EQ Preamp active (patch_ca0132 extension loaded).",
     eq_preamp_missing: "EQ Preamp requires sudo sbx-install-dkms (stock ca0132 exposes Band 0..9 only).",
+    eq_no_hw_banner: "Hardware 10-band EQ is built into CA0132 cards only. Use EasyEffects on PipeWire for software EQ with Audigy Fx V2 / Pro.",
     eq_presets: [
         "Flat", "Acoustic", "Classical", "Country", "Dance",
         "Jazz", "New Age", "Pop", "Rock", "Vocal",
@@ -265,6 +278,8 @@ pub const EN: Text = Text {
     rec_aec_ok: "Hardware AEC available.",
     rec_aec_disabled: "Disabled by ca0132 driver on PCIe desktop cards (firmware constraint).",
     rec_voicefx: "VoiceFX Voice Morphing",
+    rec_ae9_disabled_banner: "Capture / Recording is disabled on Sound Blaster AE-9 (verzic/sb-ae9 safety guard: opening analog capture on AE-9 can hard-lock the machine). Use a USB microphone.",
+    rec_no_cv_banner: "Hardware CrystalVoice DSP is not exposed by this card; standard Input Source, Capture Volume, and Mic Boost controls work below.",
     input_sources: ["Rear Microphone", "Line In", "Front Microphone"],
 
     mix_title: "ALSA Hardware Mixer Channels",
@@ -272,7 +287,8 @@ pub const EN: Text = Text {
     mix_surround: "Surround L/R",
     mix_center: "Center",
     mix_lfe: "LFE / Subwoofer",
-    mix_wuh: "What U Hear (Loopback)",
+    mix_side: "Side 7.1 L/R",
+    mix_wuh: "What U Hear / Loopback",
     diag_title: "Linux CA0132 Health Diagnostics",
     diag_rescan: "Re-scan Hardware",
     raw_title: "Raw ALSA kcontrol Inspector",
@@ -298,14 +314,17 @@ pub const EN: Text = Text {
 
 pub const RU: Text = Text {
     app_title: "Sound Blaster Command",
-    app_subtitle: "Панель управления CA0132 для Linux",
+    app_subtitle: "Панель управления для Linux",
     status_ready: "Готово",
-    status_applied: "Применено к CA0132",
+    status_applied: "Применено к карте",
     status_rescanned: "Оборудование ALSA пересканировано",
     badge_demo: "Симулятор",
     badge_live_prefix: "Карта активна",
     cap_extended: "Расширенный DKMS",
     cap_stock: "Штатный ca0132",
+    cap_realtek: "Realtek HDA",
+    cap_usb: "USB Audio (ALC4082)",
+    cap_ae9: "AE-9 (sb-ae9)",
 
     theme_label: "Тема",
     theme_system: "Системная",
@@ -332,6 +351,7 @@ pub const RU: Text = Text {
     sbx_profile_placeholder: "Имя своего профиля (напр. Valorant)...",
     sbx_save_profile: "Сохранить профиль",
     sbx_profile_active: "Профиль применён",
+    sbx_no_hw_banner: "На картах Realtek HDA / USB Audigy Fx нет аппаратного DSP Sound Core3D (в Windows эффекты SBX работают программно). Вкладки Воспроизведение / Запись / Микшер управляют картой напрямую, а для программных эффектов в Linux используйте EasyEffects.",
 
     fx_surround: "Surround (Объём)",
     fx_surround_desc: "Расширяет глубину звуковой сцены и 3D-позиционирование",
@@ -353,6 +373,7 @@ pub const RU: Text = Text {
     eq_preamp: "Преамп",
     eq_preamp_ok: "Аппаратный EQ Preamp активен (загружено расширение patch_ca0132).",
     eq_preamp_missing: "EQ Preamp требует sudo sbx-install-dkms (штатный ca0132 даёт только Band 0..9).",
+    eq_no_hw_banner: "Аппаратный 10-полосный EQ встроен только в карты CA0132. На Audigy Fx V2 / Pro используйте программный EQ в EasyEffects.",
     eq_presets: [
         "Ровный (Flat)", "Акустика", "Классика", "Кантри", "Танцевальная",
         "Джаз", "Нью-эйдж", "Поп", "Рок", "Вокал",
@@ -412,6 +433,8 @@ pub const RU: Text = Text {
     rec_aec_ok: "Аппаратный AEC доступен.",
     rec_aec_disabled: "Отключено драйвером ca0132 на десктопных PCIe-картах (ограничение прошивки).",
     rec_voicefx: "Изменение голоса (VoiceFX)",
+    rec_ae9_disabled_banner: "Запись (Capture) отключена для Sound Blaster AE-9 (защита драйвера verzic/sb-ae9 от зависания при открытии аналогового входа). Используйте USB-микрофон.",
+    rec_no_cv_banner: "Аппаратный DSP CrystalVoice отсутствует на этой карте; выбор входа, громкость записи и Mic Boost работают ниже напрямую через ALSA.",
     input_sources: ["Микрофон (тыл)", "Линейный вход (Line In)", "Передний микрофон"],
 
     mix_title: "Аппаратные каналы микшера ALSA",
@@ -419,7 +442,8 @@ pub const RU: Text = Text {
     mix_surround: "Тылы Л/П",
     mix_center: "Центр",
     mix_lfe: "Сабвуфер (LFE)",
-    mix_wuh: "What U Hear (петля)",
+    mix_side: "Боковые 7.1 Л/П",
+    mix_wuh: "What U Hear / Петля",
     diag_title: "Диагностика Sound Blaster CA0132 в Linux",
     diag_rescan: "Пересканировать",
     raw_title: "Инспектор сырых ALSA kcontrol",

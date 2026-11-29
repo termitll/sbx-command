@@ -43,20 +43,32 @@ int runHeadlessCheck(
     std::cout << "Loaded " << profs.size() << " SBX profiles.\n";
 
     if (isDemo) {
-        OpOutcome r1 = core.applyOp(QStringLiteral("OutputTarget"), 1);
-        OpOutcome r2 = core.applyOp(QStringLiteral("DirectMode"), true);
-        if (!r1.ok || !r2.ok) {
-            std::cerr << "Demo self-check op failed\n";
-            return 1;
+        QJsonObject initCaps = stateObj.value(QStringLiteral("caps")).toObject();
+        if (initCaps.value(QStringLiteral("has_output_select")).toBool()) {
+            if (!core.applyOp(QStringLiteral("OutputTarget"), 1).ok) {
+                std::cerr << "Demo OutputTarget self-check op failed\n";
+                return 1;
+            }
         }
-        QJsonObject after = core.statePayload().value(QStringLiteral("state")).toObject();
-        if (!after.value(QStringLiteral("direct_mode")).toBool() ||
-            after.value(QStringLiteral("out_fx_enabled")).toBool()) {
-            std::cerr << "Demo direct mode assertion failed\n";
-            return 1;
+        if (initCaps.value(QStringLiteral("has_direct_mode")).toBool()) {
+            if (!core.applyOp(QStringLiteral("DirectMode"), true).ok) {
+                std::cerr << "Demo DirectMode self-check op failed\n";
+                return 1;
+            }
+            QJsonObject after = core.statePayload().value(QStringLiteral("state")).toObject();
+            if (!after.value(QStringLiteral("direct_mode")).toBool() ||
+                after.value(QStringLiteral("out_fx_enabled")).toBool()) {
+                std::cerr << "Demo direct mode assertion failed\n";
+                return 1;
+            }
         }
-        QJsonObject caps = after.value(QStringLiteral("caps")).toObject();
-        if (caps.value(QStringLiteral("has_led_strip")).toBool()) {
+        if (initCaps.value(QStringLiteral("has_side_channel")).toBool()) {
+            if (!core.applyOp(QStringLiteral("SideVol"), 55).ok) {
+                std::cerr << "Demo SideVol self-check op failed\n";
+                return 1;
+            }
+        }
+        if (initCaps.value(QStringLiteral("has_led_strip")).toBool()) {
             if (!core.applyLedRgb(0, 229, 255).ok ||
                 !core.applyOp(QStringLiteral("LedStripCount"), 24).ok) {
                 std::cerr << "Demo LED self-check op failed\n";
@@ -86,14 +98,22 @@ int main(int argc, char* argv[]) {
                 m == QLatin1String("ae5") || m == QLatin1String("ae-5") ||
                 m == QLatin1String("ae5plus") || m == QLatin1String("ae5-plus") ||
                 m == QLatin1String("ae-5-plus") ||
+                m == QLatin1String("ae9") || m == QLatin1String("ae-9") ||
+                m == QLatin1String("ae9pe") || m == QLatin1String("ae-9-pe") ||
+                m == QLatin1String("ae9-pe") ||
                 m == QLatin1String("sbz") || m == QLatin1String("z") ||
                 m == QLatin1String("z-se") || m == QLatin1String("zse") ||
+                m == QLatin1String("fxv2") || m == QLatin1String("fx-v2") ||
+                m == QLatin1String("audigy-fx-v2") || m == QLatin1String("audigyfxv2") ||
+                m == QLatin1String("fx") || m == QLatin1String("audigy-fx") ||
+                m == QLatin1String("fxpro") || m == QLatin1String("fx-pro") ||
+                m == QLatin1String("audigy-fx-pro") || m == QLatin1String("audigyfxpro") ||
                 m == QLatin1String("generic") || m == QLatin1String("ca0132")) {
                 demoModel = m;
                 forceDemo = true;
             } else {
                 std::cerr << "Unknown --demo-model '" << m.toStdString()
-                          << "' (expected: ae7, ae5, sbz)\n";
+                          << "' (expected: ae7, ae5, ae9, sbz, fxv2, fxpro)\n";
                 return 2;
             }
         } else if (arg == QLatin1String("--check")) {
@@ -107,12 +127,12 @@ int main(int argc, char* argv[]) {
             }
         } else if (arg == QLatin1String("--help") || arg == QLatin1String("-h")) {
             std::cout
-                << "sbx-command-kde — Sound Blaster Command Control Center (Rust Core + Qt 6 / KDE Plasma 6)\n"
-                << "Usage: sbx-command-kde [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|sbz] [--check] [--lang en|ru]\n\n"
+                << "sbx-command-kde — Sound Blaster Control Center (Rust Core + Qt 6 / KDE Plasma 6)\n"
+                << "Usage: sbx-command-kde [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang en|ru]\n\n"
                 << "Options:\n"
                 << "  --card <id>           Target specific ALSA card index or name (e.g. Creative)\n"
                 << "  --demo                Run with hardware simulator backend\n"
-                << "  --demo-model <model>  Select simulated card profile: ae7, ae5, sbz (implies --demo)\n"
+                << "  --demo-model <model>  Select simulated card: ae7, ae5, ae9, sbz, fxv2, fxpro (implies --demo)\n"
                 << "  --check               Run CLI diagnostics + profile check and exit\n"
                 << "  --lang en|ru          Override interface language\n";
             return 0;

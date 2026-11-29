@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Immediate runtime sound fix for Sound Blaster AE-7 on Linux (no driver rewrite needed).
+# Immediate runtime sound fix for supported Sound Blaster cards on Linux:
+#   - Sound Blaster AE-7 / AE-5 / AE-5 Plus / Z / Z SE (CA0132 'Output Select')
+#   - Sound Blaster AE-9 / AE-9 PE (verzic/sb-ae9 'AE-9 Output', capture disabled for safety)
+#   - Sound Blaster Audigy Fx V2 / Fx (Realtek HDA ALC1220 / ALC898 'Auto-Mute Mode')
+#   - Sound Blaster Audigy Fx Pro (USB Audio ALC4082)
+#
 # Usage:
-#   ./scripts/fix-sound-now.sh headphone   # Route audio to Headphones (6.3mm / rear HP jack)
-#   ./scripts/fix-sound-now.sh speakers    # Route audio to rear Line-Out / Speakers
+#   sbx-fix-sound headphone   # Route audio to Headphones
+#   sbx-fix-sound speakers    # Route audio to Speakers / Line-Out
 
 TARGET="${1:-headphone}"
 SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
@@ -20,9 +25,11 @@ fi
 case "$TARGET" in
   headphone|headphones|hp)
     OUT_VAL="Headphone"
+    AUTO_MUTE_VAL="Enabled"
     ;;
   speaker|speakers|line|spk)
     OUT_VAL="Speakers"
+    AUTO_MUTE_VAL="Disabled"
     ;;
   *)
     echo "Usage: $0 [headphone|speakers]"
@@ -35,42 +42,64 @@ if [[ ! -r /proc/asound/cards ]]; then
   exit 1
 fi
 
-CARD_ID="$(awk '/Creative|CA0132|AE-7/{print $1; exit}' /proc/asound/cards || true)"
+CARD_ID="$(awk '/Creative|CA0132|AE-9|AE-7|AE-5|Blaster Z|Audigy Fx|SB1970|SB1870/{print $1; exit}' /proc/asound/cards || true)"
 if [[ -z "$CARD_ID" ]]; then
-  echo "[ERROR] Creative / CA0132 card not found in /proc/asound/cards:"
+  echo "[ERROR] No supported Sound Blaster card found in /proc/asound/cards:"
   cat /proc/asound/cards
   exit 1
 fi
 
-echo "[i] Configuring Creative card #$CARD_ID for output: $OUT_VAL"
+echo "[i] Configuring Sound Blaster card #$CARD_ID for output: $OUT_VAL"
 
-# 1. Disable buggy jack auto-detect so manual Output Select takes effect.
-amixer -c "$CARD_ID" cset name='HP/Speaker Auto Detect Playback Switch' off >/dev/null
-# 2. Switch Output Select (Headphone or Speakers).
-amixer -c "$CARD_ID" cset name='Output Select' "$OUT_VAL" >/dev/null
-# 3. Unmute all playback paths and lift Master >= 90 (CA0132 scales both DAC + DSP; <=60 is near silent).
-amixer -c "$CARD_ID" cset name='Master Playback Switch' on >/dev/null || true
-amixer -c "$CARD_ID" cset name='Master Playback Volume' 90 >/dev/null || true
-amixer -c "$CARD_ID" cset name='Front Playback Switch' on >/dev/null || true
-amixer -c "$CARD_ID" cset name='Front Playback Volume' 90 >/dev/null || true
-amixer -c "$CARD_ID" cset name='Surround Playback Switch' on >/dev/null || true
-amixer -c "$CARD_ID" cset name='Center Playback Switch' on >/dev/null || true
-amixer -c "$CARD_ID" cset name='LFE Playback Switch' on >/dev/null || true
-
-# 4. Enable Mic Boost 20 dB by default if present.
-amixer -c "$CARD_ID" cset name='Mic Boost Capture Switch' 2 >/dev/null || true
-
-# 5. Install WirePlumber rule so PipeWire doesn't revert Output Select on login.
-mkdir -p "$HOME/.config/wireplumber/wireplumber.conf.d"
-cp "$WP_CONF" "$HOME/.config/wireplumber/wireplumber.conf.d/51-ae7.conf"
-if systemctl --user is-active wireplumber >/dev/null 2>&1; then
-  systemctl --user restart wireplumber || true
+if amixer -c "$CARD_ID" cget name='AE-9 Output' >/dev/null 2>&1; then
+  amixer -c "$CARD_ID" cset name='AE-9 Output' "$OUT_VAL" >/dev/null || true
+elif amixer -c "$CARD_ID" cget name='Output Select' >/dev/null 2>&1; then
+  amixer -c "$CARD_ID" cset name='HP/Speaker Auto Detect Playback Switch' off >/dev/null || true
+  amixer -c "$CARD_ID" cset name='Output Select' "$OUT_VAL" >/dev/null || true
+elif amixer -c "$CARD_ID" cget name='Auto-Mute Mode' >/dev/null 2>&1; then
+  amixer -c "$CARD_ID" cset name='Auto-Mute Mode' "$AUTO_MUTE_VAL" >/dev/null || true
 fi
 
-# 6. Persist ALSA state across reboots.
+# Unmute common playback channels & lift levels safely
+for sw in \
+  "Master Playback Switch" \
+  "Front Playback Switch" \
+  "Surround Playback Switch" \
+  "Side Playback Switch" \
+  "Center Playback Switch" \
+  "LFE Playback Switch" \
+  "PCM Playback Switch" \
+  "Speaker Playback Switch" \
+  "Headphone Playback Switch"; do
+  amixer -c "$CARD_ID" cset "name='$sw'" on >/dev/null 2>&1 || true
+done
+
+for vol_ctl in \
+  "Master Playback Volume" \
+  "Front Playback Volume" \
+  "PCM Playback Volume" \
+  "Speaker Playback Volume" \
+  "Headphone Playback Volume"; do
+  amixer -c "$CARD_ID" -M set "${vol_ctl% Playback Volume}" 90% >/dev/null 2>&1 || true
+done
+
+# Do NOT touch Mic Boost / Capture on AE-9 (safety guard matching verzic/sb-ae9)
+if ! amixer -c "$CARD_ID" cget name='AE-9 Output' >/dev/null 2>&1; then
+  amixer -c "$CARD_ID" cset name='Mic Boost Capture Switch' 2 >/dev/null 2>&1 || true
+fi
+
+# Install WirePlumber rule for Creative cards so PipeWire doesn't reset Output Select on login
+if [[ -f "$WP_CONF" ]]; then
+  mkdir -p "$HOME/.config/wireplumber/wireplumber.conf.d"
+  cp "$WP_CONF" "$HOME/.config/wireplumber/wireplumber.conf.d/51-ae7.conf"
+  if systemctl --user is-active wireplumber >/dev/null 2>&1; then
+    systemctl --user restart wireplumber || true
+  fi
+fi
+
 if command -v alsactl >/dev/null 2>&1; then
-  sudo alsactl store "$CARD_ID" || true
+  sudo alsactl store "$CARD_ID" >/dev/null 2>&1 || true
 fi
 
-echo "[OK] AE-7 configured for $OUT_VAL. Test with:"
+echo "[OK] Sound Blaster card #$CARD_ID configured for $OUT_VAL. Test with:"
 echo "     speaker-test -D plughw:${CARD_ID},0 -c 2 -t wav"

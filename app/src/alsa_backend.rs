@@ -7,8 +7,8 @@ use alsa::mixer::{Mixer, SelemId};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    Ae7State, CardModel, KernelCapabilities, SbxProfile, alsa_eq_raw_to_db, ctl_names,
-    db_to_alsa_eq_raw,
+    Ae7State, CardModel, DriverFamily, KernelCapabilities, SPEAKER_CONFIGS, SbxProfile,
+    alsa_eq_raw_to_db, ctl_names, db_to_alsa_eq_raw,
 };
 use crate::profiles::eq_preset_bands_db;
 
@@ -82,6 +82,8 @@ pub enum ControlOp {
     CenterMute(bool),
     LfeVol(i64),
     LfeMute(bool),
+    SideVol(i64),
+    SideMute(bool),
     WuhVol(i64),
     WuhMute(bool),
 }
@@ -119,7 +121,7 @@ pub struct AlsaHardwareBackend {
 
 impl AlsaHardwareBackend {
     pub fn connect(preferred: Option<&str>) -> Result<Self, String> {
-        let (card_idx, label) = find_ca0132_card(preferred)?;
+        let (card_idx, label) = find_supported_card(preferred)?;
         let hw_dev = format!("hw:{card_idx}");
         let mut backend = Self {
             hw_dev,
@@ -179,27 +181,80 @@ impl AlsaHardwareBackend {
         val.get_enumerated(0).map(|v| v as usize)
     }
 
+    fn has_ctl(hctl: &HCtl, name: &str) -> bool {
+        hctl.find_elem(&make_mixer_id(name)).is_some()
+    }
+
+    fn resolve_first<'a>(hctl: &HCtl, names: &[&'a str]) -> Option<&'a str> {
+        names.iter().copied().find(|n| Self::has_ctl(hctl, n))
+    }
+
+    fn has_card_ctl(hctl: &HCtl, name: &str) -> bool {
+        hctl.find_elem(&make_elem_id(ElemIface::Card, name)).is_some()
+    }
+
     fn has_front_mic_input(&self, card_model: CardModel) -> bool {
-        if card_model == CardModel::Ae7 {
+        if card_model == CardModel::Ae7 || card_model == CardModel::Ae9 {
             return false;
         }
         if let Ok(mixer) = Mixer::new(&self.hw_dev, false) {
             let selem = mixer
                 .find_selem(&SelemId::new(ctl_names::INPUT_SOURCE, 0))
-                .or_else(|| mixer.find_selem(&SelemId::new("Capture Source", 0)));
+                .or_else(|| mixer.find_selem(&SelemId::new(ctl_names::CAPTURE_SOURCE, 0)));
             if let Some(elem) = selem {
                 return elem.get_enum_items().unwrap_or(0) >= 3;
             }
         }
-        matches!(card_model, CardModel::Ae5 | CardModel::Sbz)
+        matches!(
+            card_model,
+            CardModel::Ae5 | CardModel::Sbz | CardModel::AudigyFxV2 | CardModel::AudigyFxPro
+        )
     }
 
-    fn has_ctl(hctl: &HCtl, name: &str) -> bool {
-        hctl.find_elem(&make_mixer_id(name)).is_some()
+    fn read_selem_enum_names(&self, names: &[&str]) -> Vec<String> {
+        let Ok(mixer) = Mixer::new(&self.hw_dev, false) else {
+            return Vec::new();
+        };
+        for &name in names {
+            if let Some(selem) = mixer.find_selem(&SelemId::new(name, 0)) {
+                if let Ok(count) = selem.get_enum_items() {
+                    let mut items = Vec::with_capacity(count as usize);
+                    for idx in 0..count {
+                        if let Ok(label) = selem.get_enum_item_name(idx) {
+                            items.push(label);
+                        }
+                    }
+                    if !items.is_empty() {
+                        return items;
+                    }
+                }
+            }
+        }
+        Vec::new()
     }
 
-    fn has_card_ctl(hctl: &HCtl, name: &str) -> bool {
-        hctl.find_elem(&make_elem_id(ElemIface::Card, name)).is_some()
+    fn write_resolved_int(&self, candidates: &[&str], v: i64) -> Result<(), String> {
+        let hctl = self.open_hctl()?;
+        let name = Self::resolve_first(&hctl, candidates).ok_or_else(|| {
+            format!("None of [{}] exposed by kernel driver", candidates.join(", "))
+        })?;
+        self.write_int(name, v)
+    }
+
+    fn write_resolved_bool(&self, candidates: &[&str], v: bool) -> Result<(), String> {
+        let hctl = self.open_hctl()?;
+        let name = Self::resolve_first(&hctl, candidates).ok_or_else(|| {
+            format!("None of [{}] exposed by kernel driver", candidates.join(", "))
+        })?;
+        self.write_bool(name, v)
+    }
+
+    fn write_resolved_enum(&self, candidates: &[&str], idx: usize) -> Result<(), String> {
+        let hctl = self.open_hctl()?;
+        let name = Self::resolve_first(&hctl, candidates).ok_or_else(|| {
+            format!("None of [{}] exposed by kernel driver", candidates.join(", "))
+        })?;
+        self.write_enum(name, idx)
     }
 
     fn write_bool(&self, name: &str, v: bool) -> Result<(), String> {
@@ -285,16 +340,49 @@ impl AlsaHardwareBackend {
 
     fn query_volume_ranges(&mut self) {
         if let Ok(mixer) = Mixer::new(&self.hw_dev, false) {
-            if let Some(master) = mixer.find_selem(&SelemId::new("Master", 0)) {
-                let (_, max) = master.get_playback_volume_range();
-                if max > 0 {
-                    self.state.master_vol_max = max;
+            for name in ["Master", "PCM", "Speaker", "Headphone"] {
+                if let Some(selem) = mixer.find_selem(&SelemId::new(name, 0)) {
+                    let (_, max) = selem.get_playback_volume_range();
+                    if max > 0 {
+                        self.state.master_vol_max = max;
+                        break;
+                    }
                 }
             }
             if let Some(cap) = mixer.find_selem(&SelemId::new("Capture", 0)) {
                 let (_, max) = cap.get_capture_volume_range();
                 if max > 0 {
                     self.state.capture_vol_max = max;
+                }
+            }
+            if let Some(el) = mixer.find_selem(&SelemId::new("Front", 0)) {
+                let (_, max) = el.get_playback_volume_range();
+                if max > 0 {
+                    self.state.front_vol_max = max;
+                }
+            }
+            if let Some(el) = mixer.find_selem(&SelemId::new("Surround", 0)) {
+                let (_, max) = el.get_playback_volume_range();
+                if max > 0 {
+                    self.state.surround_ch_vol_max = max;
+                }
+            }
+            if let Some(el) = mixer.find_selem(&SelemId::new("Center", 0)) {
+                let (_, max) = el.get_playback_volume_range();
+                if max > 0 {
+                    self.state.center_vol_max = max;
+                }
+            }
+            if let Some(el) = mixer.find_selem(&SelemId::new("LFE", 0)) {
+                let (_, max) = el.get_playback_volume_range();
+                if max > 0 {
+                    self.state.lfe_vol_max = max;
+                }
+            }
+            if let Some(el) = mixer.find_selem(&SelemId::new("Side", 0)) {
+                let (_, max) = el.get_playback_volume_range();
+                if max > 0 {
+                    self.state.side_vol_max = max;
                 }
             }
         }
@@ -314,19 +402,77 @@ impl AudioBackend for AlsaHardwareBackend {
             .state
             .card_index
             .map(|idx| detect_card_model(idx, &self.state.backend_label, &hctl))
-            .unwrap_or((CardModel::GenericCa0132, CardModel::GenericCa0132.display_name().to_string()));
+            .unwrap_or((
+                CardModel::GenericCa0132,
+                CardModel::GenericCa0132.display_name().to_string(),
+            ));
 
+        let family = card_model.driver_family();
+        let has_sbx_dsp = Self::has_ctl(&hctl, ctl_names::OUT_FX_ENABLE)
+            || Self::has_ctl(&hctl, ctl_names::SURROUND_FX_SW);
+        let has_hardware_eq =
+            Self::has_ctl(&hctl, ctl_names::EQ_SW) || Self::has_ctl(&hctl, ctl_names::EQ_BANDS[0]);
         let has_hp_gain = Self::has_ctl(&hctl, ctl_names::HP_GAIN_AE7)
             || Self::has_ctl(&hctl, ctl_names::HP_GAIN_AE5);
         let has_sound_filter = Self::has_ctl(&hctl, ctl_names::SOUND_FILTER_AE7)
             || Self::has_ctl(&hctl, ctl_names::SOUND_FILTER_AE5);
         let has_led_strip = Self::has_card_ctl(&hctl, ctl_names::LED_STRIP);
+        let has_capture = card_model != CardModel::Ae9
+            && (Self::has_ctl(&hctl, ctl_names::CAPTURE_VOL)
+                || Self::has_ctl(&hctl, ctl_names::CAPTURE_SW)
+                || Self::has_ctl(&hctl, ctl_names::INPUT_SOURCE));
+        let has_crystalvoice = has_capture
+            && (Self::has_ctl(&hctl, ctl_names::IN_FX_ENABLE)
+                || Self::has_ctl(&hctl, ctl_names::NR_SW));
+        let has_output_select = Self::has_ctl(&hctl, ctl_names::OUTPUT_SELECT)
+            || Self::has_ctl(&hctl, ctl_names::OUTPUT_SELECT_AE9);
+        let has_hp_auto_detect = Self::has_ctl(&hctl, ctl_names::HP_AUTO_DETECT)
+            || Self::has_ctl(&hctl, ctl_names::AUTO_MUTE_MODE);
+        let has_speaker_cfg = Self::has_ctl(&hctl, ctl_names::SPEAKER_CFG)
+            || Self::has_ctl(&hctl, ctl_names::CHANNEL_MODE);
+        let has_bass_redirection = Self::has_ctl(&hctl, ctl_names::BASS_REDIRECTION);
         let has_front_mic = self.has_front_mic_input(card_model);
+        let has_side_channel = Self::has_ctl(&hctl, ctl_names::SIDE_VOL)
+            || Self::has_ctl(&hctl, ctl_names::SIDE_SW);
+
+        let speaker_cfg_options = if Self::has_ctl(&hctl, ctl_names::CHANNEL_MODE) {
+            let names = self.read_selem_enum_names(&["Channel", ctl_names::CHANNEL_MODE]);
+            if names.is_empty() {
+                vec![
+                    "2ch".to_string(),
+                    "4ch".to_string(),
+                    "6ch".to_string(),
+                    "8ch".to_string(),
+                ]
+            } else {
+                names
+            }
+        } else if Self::has_ctl(&hctl, ctl_names::SPEAKER_CFG) {
+            SPEAKER_CONFIGS.iter().map(|v| (*v).to_string()).collect()
+        } else {
+            Vec::new()
+        };
+        let input_source_options = if family == DriverFamily::Ca0132 {
+            Vec::new()
+        } else {
+            self.read_selem_enum_names(&[ctl_names::INPUT_SOURCE, ctl_names::CAPTURE_SOURCE])
+        };
 
         let s = &mut self.state;
         s.card_model = card_model;
+        s.driver_family = family;
         s.model_title = model_title;
+        s.speaker_cfg_options = speaker_cfg_options;
+        s.input_source_options = input_source_options;
         s.caps = KernelCapabilities {
+            has_sbx_dsp,
+            has_hardware_eq,
+            has_crystalvoice,
+            has_capture,
+            has_output_select,
+            has_hp_auto_detect,
+            has_speaker_cfg,
+            has_bass_redirection,
             has_eq_preamp: Self::has_ctl(&hctl, ctl_names::EQ_PREAMP),
             has_direct_mode: Self::has_ctl(&hctl, ctl_names::DIRECT_MODE),
             has_nr_level: Self::has_ctl(&hctl, ctl_names::NR_VOL),
@@ -337,6 +483,7 @@ impl AudioBackend for AlsaHardwareBackend {
             has_sound_filter,
             has_led_strip,
             has_front_mic,
+            has_side_channel,
         };
 
         if let Some(v) = Self::read_int_iface(&hctl, ElemIface::Card, ctl_names::LED_STRIP_COUNT) {
@@ -348,17 +495,44 @@ impl AudioBackend for AlsaHardwareBackend {
             }
         }
 
-        if let Some(v) = Self::read_int(&hctl, ctl_names::MASTER_VOL) {
-            s.master_vol = v;
+        if let Some(ctl) = Self::resolve_first(
+            &hctl,
+            &[
+                ctl_names::MASTER_VOL,
+                ctl_names::PCM_VOL,
+                ctl_names::SPEAKER_VOL,
+                ctl_names::HP_VOL,
+            ],
+        ) {
+            if let Some(v) = Self::read_int(&hctl, ctl) {
+                s.master_vol = v;
+            }
         }
-        if let Some(v) = Self::read_bool(&hctl, ctl_names::MASTER_SW) {
-            s.master_unmuted = v;
+        if let Some(ctl) = Self::resolve_first(
+            &hctl,
+            &[
+                ctl_names::MASTER_SW,
+                ctl_names::PCM_SW,
+                ctl_names::SPEAKER_SW,
+                ctl_names::HP_SW,
+            ],
+        ) {
+            if let Some(v) = Self::read_bool(&hctl, ctl) {
+                s.master_unmuted = v;
+            }
         }
-        if let Some(v) = Self::read_enum(&hctl, ctl_names::OUTPUT_SELECT) {
-            s.output_target = v;
+        if let Some(ctl) = Self::resolve_first(
+            &hctl,
+            &[ctl_names::OUTPUT_SELECT, ctl_names::OUTPUT_SELECT_AE9],
+        ) {
+            if let Some(v) = Self::read_enum(&hctl, ctl) {
+                s.output_target = v;
+            }
         }
         if let Some(v) = Self::read_bool(&hctl, ctl_names::HP_AUTO_DETECT) {
             s.hp_auto_detect = v;
+        } else if let Some(v) = Self::read_enum(&hctl, ctl_names::AUTO_MUTE_MODE) {
+            s.hp_auto_detect = v > 0;
         }
         if let Some(v) = Self::read_bool(&hctl, ctl_names::DIRECT_MODE) {
             s.direct_mode = v;
@@ -380,8 +554,12 @@ impl AudioBackend for AlsaHardwareBackend {
         if let Some(v) = Self::read_enum(&hctl, filter_ctl) {
             s.sound_filter = v;
         }
-        if let Some(v) = Self::read_enum(&hctl, ctl_names::SPEAKER_CFG) {
-            s.speaker_cfg = v;
+        if let Some(ctl) =
+            Self::resolve_first(&hctl, &[ctl_names::SPEAKER_CFG, ctl_names::CHANNEL_MODE])
+        {
+            if let Some(v) = Self::read_enum(&hctl, ctl) {
+                s.speaker_cfg = v;
+            }
         }
         if let Some(v) = Self::read_bool(&hctl, ctl_names::FULL_RANGE_FRONT) {
             s.full_range_front = v;
@@ -467,8 +645,12 @@ impl AudioBackend for AlsaHardwareBackend {
             }
         }
 
-        if let Some(v) = Self::read_enum(&hctl, ctl_names::INPUT_SOURCE) {
-            s.input_source = v;
+        if let Some(ctl) =
+            Self::resolve_first(&hctl, &[ctl_names::INPUT_SOURCE, ctl_names::CAPTURE_SOURCE])
+        {
+            if let Some(v) = Self::read_enum(&hctl, ctl) {
+                s.input_source = v;
+            }
         }
         if let Some(v) = Self::read_int(&hctl, ctl_names::CAPTURE_VOL) {
             s.capture_vol = v;
@@ -478,6 +660,17 @@ impl AudioBackend for AlsaHardwareBackend {
         }
         if let Some(v) = Self::read_enum(&hctl, ctl_names::MIC_BOOST) {
             s.mic_boost = v;
+        } else if let Some(ctl) = Self::resolve_first(
+            &hctl,
+            &[
+                ctl_names::REAR_MIC_BOOST_REALTEK,
+                ctl_names::MIC_BOOST_REALTEK,
+                ctl_names::FRONT_MIC_BOOST_REALTEK,
+            ],
+        ) {
+            if let Some(v) = Self::read_int(&hctl, ctl) {
+                s.mic_boost = (v.clamp(0, 3)) as usize;
+            }
         }
         if let Some(v) = Self::read_bool(&hctl, ctl_names::IN_FX_ENABLE) {
             s.in_fx_enabled = v;
@@ -531,11 +724,19 @@ impl AudioBackend for AlsaHardwareBackend {
         if let Some(v) = Self::read_bool(&hctl, ctl_names::LFE_SW) {
             s.lfe_unmuted = v;
         }
+        if let Some(v) = Self::read_int(&hctl, ctl_names::SIDE_VOL) {
+            s.side_vol = v;
+        }
+        if let Some(v) = Self::read_bool(&hctl, ctl_names::SIDE_SW) {
+            s.side_unmuted = v;
+        }
         if let Some(v) = Self::read_int(&hctl, ctl_names::WUH_VOL) {
             s.wuh_vol = v;
         }
         if let Some(v) = Self::read_bool(&hctl, ctl_names::WUH_SW) {
             s.wuh_unmuted = v;
+        } else if let Some(v) = Self::read_enum(&hctl, ctl_names::LOOPBACK_MIXING) {
+            s.wuh_unmuted = v > 0;
         }
 
         Ok(())
@@ -544,22 +745,50 @@ impl AudioBackend for AlsaHardwareBackend {
     fn apply(&mut self, op: ControlOp) -> Result<(), String> {
         match op {
             ControlOp::MasterVol(v) => {
-                self.write_int(ctl_names::MASTER_VOL, v)?;
+                self.write_resolved_int(
+                    &[
+                        ctl_names::MASTER_VOL,
+                        ctl_names::PCM_VOL,
+                        ctl_names::SPEAKER_VOL,
+                        ctl_names::HP_VOL,
+                    ],
+                    v,
+                )?;
                 self.state.master_vol = v;
             }
             ControlOp::MasterMute(v) => {
-                self.write_bool(ctl_names::MASTER_SW, v)?;
+                self.write_resolved_bool(
+                    &[
+                        ctl_names::MASTER_SW,
+                        ctl_names::PCM_SW,
+                        ctl_names::SPEAKER_SW,
+                        ctl_names::HP_SW,
+                    ],
+                    v,
+                )?;
                 self.state.master_unmuted = v;
             }
             ControlOp::OutputTarget(v) => {
-                // Disable auto-detect first so manual Output Select always sticks.
+                // Disable auto-detect first so manual Output Select / AE-9 Output always sticks.
                 let _ = self.write_bool(ctl_names::HP_AUTO_DETECT, false);
-                self.write_enum(ctl_names::OUTPUT_SELECT, v)?;
+                self.write_resolved_enum(
+                    &[ctl_names::OUTPUT_SELECT, ctl_names::OUTPUT_SELECT_AE9],
+                    v,
+                )?;
                 self.state.hp_auto_detect = false;
                 self.state.output_target = v;
             }
             ControlOp::HpAutoDetect(v) => {
-                self.write_bool(ctl_names::HP_AUTO_DETECT, v)?;
+                let hctl = self.open_hctl()?;
+                if Self::has_ctl(&hctl, ctl_names::HP_AUTO_DETECT) {
+                    drop(hctl);
+                    self.write_bool(ctl_names::HP_AUTO_DETECT, v)?;
+                } else if Self::has_ctl(&hctl, ctl_names::AUTO_MUTE_MODE) {
+                    drop(hctl);
+                    self.write_enum(ctl_names::AUTO_MUTE_MODE, if v { 1 } else { 0 })?;
+                } else {
+                    return Err("Auto-detect control not exposed by kernel driver".to_string());
+                }
                 self.state.hp_auto_detect = v;
                 let _ = self.refresh();
             }
@@ -604,7 +833,7 @@ impl AudioBackend for AlsaHardwareBackend {
                 self.state.led_strip_count = count;
             }
             ControlOp::SpeakerCfg(v) => {
-                self.write_enum(ctl_names::SPEAKER_CFG, v)?;
+                self.write_resolved_enum(&[ctl_names::SPEAKER_CFG, ctl_names::CHANNEL_MODE], v)?;
                 self.state.speaker_cfg = v;
             }
             ControlOp::FullRangeFront(v) => {
@@ -715,7 +944,7 @@ impl AudioBackend for AlsaHardwareBackend {
                 self.state.spk_cal_delay_ms[idx] = ms;
             }
             ControlOp::InputSource(v) => {
-                self.write_enum(ctl_names::INPUT_SOURCE, v)?;
+                self.write_resolved_enum(&[ctl_names::INPUT_SOURCE, ctl_names::CAPTURE_SOURCE], v)?;
                 self.state.input_source = v;
             }
             ControlOp::CaptureVol(v) => {
@@ -727,7 +956,23 @@ impl AudioBackend for AlsaHardwareBackend {
                 self.state.capture_unmuted = v;
             }
             ControlOp::MicBoost(v) => {
-                self.write_enum(ctl_names::MIC_BOOST, v)?;
+                let hctl = self.open_hctl()?;
+                if Self::has_ctl(&hctl, ctl_names::MIC_BOOST) {
+                    drop(hctl);
+                    self.write_enum(ctl_names::MIC_BOOST, v)?;
+                } else if let Some(ctl) = Self::resolve_first(
+                    &hctl,
+                    &[
+                        ctl_names::REAR_MIC_BOOST_REALTEK,
+                        ctl_names::MIC_BOOST_REALTEK,
+                        ctl_names::FRONT_MIC_BOOST_REALTEK,
+                    ],
+                ) {
+                    drop(hctl);
+                    self.write_int(ctl, v.min(3) as i64)?;
+                } else {
+                    return Err("Mic boost control not exposed by kernel driver".to_string());
+                }
                 self.state.mic_boost = v;
             }
             ControlOp::InFxEnable(v) => {
@@ -798,12 +1043,29 @@ impl AudioBackend for AlsaHardwareBackend {
                 self.write_bool(ctl_names::LFE_SW, v)?;
                 self.state.lfe_unmuted = v;
             }
+            ControlOp::SideVol(v) => {
+                self.write_int(ctl_names::SIDE_VOL, v)?;
+                self.state.side_vol = v;
+            }
+            ControlOp::SideMute(v) => {
+                self.write_bool(ctl_names::SIDE_SW, v)?;
+                self.state.side_unmuted = v;
+            }
             ControlOp::WuhVol(v) => {
                 self.write_int(ctl_names::WUH_VOL, v)?;
                 self.state.wuh_vol = v;
             }
             ControlOp::WuhMute(v) => {
-                self.write_bool(ctl_names::WUH_SW, v)?;
+                let hctl = self.open_hctl()?;
+                if Self::has_ctl(&hctl, ctl_names::WUH_SW) {
+                    drop(hctl);
+                    self.write_bool(ctl_names::WUH_SW, v)?;
+                } else if Self::has_ctl(&hctl, ctl_names::LOOPBACK_MIXING) {
+                    drop(hctl);
+                    self.write_enum(ctl_names::LOOPBACK_MIXING, if v { 1 } else { 0 })?;
+                } else {
+                    return Err("Loopback switch not exposed by kernel driver".to_string());
+                }
                 self.state.wuh_unmuted = v;
             }
         }
@@ -896,12 +1158,138 @@ fn read_sysfs_hex(card_idx: i32, attr: &str) -> Option<u32> {
     u32::from_str_radix(trimmed, 16).ok()
 }
 
+fn read_usb_vid_pid(card_idx: i32) -> Option<(u16, u16)> {
+    let modalias_path = format!("/sys/class/sound/card{card_idx}/device/modalias");
+    if let Ok(raw) = std::fs::read_to_string(modalias_path) {
+        if let Some(rest) = raw.trim().strip_prefix("usb:v") {
+            if rest.len() >= 9 && rest.as_bytes().get(4) == Some(&b'p') {
+                if let (Ok(vid), Ok(pid)) = (
+                    u16::from_str_radix(&rest[..4], 16),
+                    u16::from_str_radix(&rest[5..9], 16),
+                ) {
+                    return Some((vid, pid));
+                }
+            }
+        }
+    }
+    for rel in ["idVendor", "../idVendor"] {
+        let vp = format!("/sys/class/sound/card{card_idx}/device/{rel}");
+        let pp = vp.replace("idVendor", "idProduct");
+        if let (Ok(vr), Ok(pr)) = (std::fs::read_to_string(&vp), std::fs::read_to_string(&pp)) {
+            if let (Ok(v), Ok(p)) = (
+                u16::from_str_radix(vr.trim(), 16),
+                u16::from_str_radix(pr.trim(), 16),
+            ) {
+                return Some((v, p));
+            }
+        }
+    }
+    None
+}
+
+struct HdaCodecMeta {
+    codec_name: String,
+    vendor_id: Option<u32>,
+    subsystem_id: Option<u32>,
+}
+
+fn read_hda_codec_meta(card_idx: i32) -> Option<HdaCodecMeta> {
+    for slot in 0..=2 {
+        let path = format!("/proc/asound/card{card_idx}/codec#{slot}");
+        let Ok(raw) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let mut codec_name = String::new();
+        let mut vendor_id = None;
+        let mut subsystem_id = None;
+        for line in raw.lines().take(12) {
+            if let Some(rest) = line.strip_prefix("Codec:") {
+                codec_name = rest.trim().to_string();
+            } else if let Some(rest) = line.strip_prefix("Vendor Id:") {
+                let hex = rest.trim().trim_start_matches("0x").trim_start_matches("0X");
+                vendor_id = u32::from_str_radix(hex, 16).ok();
+            } else if let Some(rest) = line.strip_prefix("Subsystem Id:") {
+                let hex = rest.trim().trim_start_matches("0x").trim_start_matches("0X");
+                subsystem_id = u32::from_str_radix(hex, 16).ok();
+            }
+        }
+        if !codec_name.is_empty() || vendor_id.is_some() {
+            return Some(HdaCodecMeta {
+                codec_name,
+                vendor_id,
+                subsystem_id,
+            });
+        }
+    }
+    None
+}
+
 fn detect_card_model(card_idx: i32, card_label: &str, hctl: &HCtl) -> (CardModel, String) {
+    let lower = card_label.to_ascii_lowercase();
+    if read_usb_vid_pid(card_idx) == Some((0x041e, 0x32b7))
+        || lower.contains("audigy fx pro")
+        || lower.contains("sb1970")
+    {
+        return (
+            CardModel::AudigyFxPro,
+            "Sound Blaster Audigy Fx Pro".to_string(),
+        );
+    }
+
+    if let Some(meta) = read_hda_codec_meta(card_idx) {
+        let c_low = meta.codec_name.to_ascii_lowercase();
+        if meta.vendor_id == Some(0x10ec1220)
+            || meta.subsystem_id == Some(0x11020048)
+            || c_low.contains("alc1220")
+        {
+            return (
+                CardModel::AudigyFxV2,
+                "Sound Blaster Audigy Fx V2".to_string(),
+            );
+        }
+        if meta.vendor_id == Some(0x10ec0898) || c_low.contains("alc898") {
+            return (
+                CardModel::AudigyFxV2,
+                "Sound Blaster Audigy Fx (ALC898)".to_string(),
+            );
+        }
+        match meta.subsystem_id {
+            Some(0x11020071) => return (CardModel::Ae9, "Sound Blaster AE-9".to_string()),
+            Some(0x11020073) => return (CardModel::Ae9, "Sound Blaster AE-9 PE".to_string()),
+            Some(0x11020081) => return (CardModel::Ae7, "Sound Blaster AE-7".to_string()),
+            Some(0x11020191) => return (CardModel::Ae5, "Sound BlasterX AE-5 Plus".to_string()),
+            Some(0x11020051) => return (CardModel::Ae5, "Sound BlasterX AE-5".to_string()),
+            Some(0x11020033) => return (CardModel::Sbz, "Sound Blaster ZxR".to_string()),
+            Some(0x11020010 | 0x11020023 | 0x11020027) => {
+                if !AlsaHardwareBackend::has_ctl(hctl, ctl_names::OUT_FX_ENABLE) {
+                    return (
+                        CardModel::AudigyFxV2,
+                        "Sound Blaster Audigy Fx (HDA)".to_string(),
+                    );
+                }
+                return (CardModel::Sbz, "Sound Blaster Z / Z SE".to_string());
+            }
+            _ => {}
+        }
+    }
+
+    if AlsaHardwareBackend::has_ctl(hctl, ctl_names::CHANNEL_MODE)
+        && !AlsaHardwareBackend::has_ctl(hctl, ctl_names::SURROUND_FX_SW)
+    {
+        return (
+            CardModel::AudigyFxV2,
+            "Sound Blaster Audigy Fx V2".to_string(),
+        );
+    }
+
     if read_sysfs_hex(card_idx, "vendor") == Some(0x1102) {
         match read_sysfs_hex(card_idx, "subsystem_device") {
+            Some(0x0071) => return (CardModel::Ae9, "Sound Blaster AE-9".to_string()),
+            Some(0x0073) => return (CardModel::Ae9, "Sound Blaster AE-9 PE".to_string()),
             Some(0x0081) => return (CardModel::Ae7, "Sound Blaster AE-7".to_string()),
             Some(0x0191) => return (CardModel::Ae5, "Sound BlasterX AE-5 Plus".to_string()),
             Some(0x0051) => return (CardModel::Ae5, "Sound BlasterX AE-5".to_string()),
+            Some(0x0048) => return (CardModel::AudigyFxV2, "Sound Blaster Audigy Fx V2".to_string()),
             Some(0x0033) => return (CardModel::Sbz, "Sound Blaster ZxR".to_string()),
             Some(0x0010 | 0x0023 | 0x0027) => {
                 return (CardModel::Sbz, "Sound Blaster Z / Z SE".to_string());
@@ -909,7 +1297,10 @@ fn detect_card_model(card_idx: i32, card_label: &str, hctl: &HCtl) -> (CardModel
             _ => {}
         }
     }
-    let lower = card_label.to_ascii_lowercase();
+
+    if AlsaHardwareBackend::has_ctl(hctl, ctl_names::OUTPUT_SELECT_AE9) || lower.contains("ae-9") {
+        return (CardModel::Ae9, "Sound Blaster AE-9".to_string());
+    }
     if AlsaHardwareBackend::has_card_ctl(hctl, ctl_names::LED_STRIP)
         || lower.contains("ae-5")
         || lower.contains("ae5")
@@ -939,7 +1330,7 @@ fn detect_card_model(card_idx: i32, card_label: &str, hctl: &HCtl) -> (CardModel
     (CardModel::GenericCa0132, "Creative CA0132".to_string())
 }
 
-fn find_ca0132_card(preferred: Option<&str>) -> Result<(i32, String), String> {
+fn find_supported_card(preferred: Option<&str>) -> Result<(i32, String), String> {
     if let Some(pref) = preferred {
         if let Ok(idx) = pref.parse::<i32>() {
             let ctl = Ctl::new(&format!("hw:{idx}"), false).map_err(|e| e.to_string())?;
@@ -965,34 +1356,38 @@ fn find_ca0132_card(preferred: Option<&str>) -> Result<(i32, String), String> {
             longname.clone()
         };
 
-        if hay.contains("ae-7")
+        if hay.contains("ae-9")
+            || hay.contains("ae-7")
             || hay.contains("ae-5")
             || hay.contains("blaster z")
+            || hay.contains("audigy fx")
+            || hay.contains("sb1970")
+            || hay.contains("sb1870")
             || hay.contains("ca0132")
         {
             return Ok((idx, display));
         }
 
+        if read_usb_vid_pid(idx) == Some((0x041e, 0x32b7)) {
+            return Ok((idx, display));
+        }
+
         if let Ok(hctl) = HCtl::from_card(&card, false) {
             if hctl.load().is_ok()
-                && hctl.find_elem(&make_mixer_id(ctl_names::OUTPUT_SELECT)).is_some()
+                && (hctl.find_elem(&make_mixer_id(ctl_names::OUTPUT_SELECT)).is_some()
+                    || hctl.find_elem(&make_mixer_id(ctl_names::OUTPUT_SELECT_AE9)).is_some())
                 && hctl.find_elem(&make_mixer_id(ctl_names::SURROUND_FX_SW)).is_some()
             {
                 return Ok((idx, display));
             }
         }
 
-        if read_sysfs_hex(idx, "vendor") == Some(0x1102)
-            && matches!(
-                read_sysfs_hex(idx, "subsystem_device"),
-                Some(0x0081 | 0x0191 | 0x0051 | 0x0010 | 0x0023 | 0x0027 | 0x0033)
-            )
-        {
+        if read_sysfs_hex(idx, "vendor") == Some(0x1102) {
             return Ok((idx, display));
         }
     }
 
-    Err("No Creative CA0132 / Sound Blaster ALSA card found".to_string())
+    Err("No supported Sound Blaster ALSA card found".to_string())
 }
 
 pub struct SimulatedBackend {
@@ -1059,7 +1454,10 @@ impl AudioBackend for SimulatedBackend {
             ControlOp::LedStripCount(n) => {
                 s.led_strip_count = n.clamp(1, 100);
             }
-            ControlOp::SpeakerCfg(v) => s.speaker_cfg = v.min(4),
+            ControlOp::SpeakerCfg(v) => {
+                let max_idx = s.speaker_cfg_options.len().saturating_sub(1);
+                s.speaker_cfg = v.min(max_idx);
+            }
             ControlOp::FullRangeFront(v) => s.full_range_front = v,
             ControlOp::FullRangeRear(v) => s.full_range_rear = v,
             ControlOp::BassRedirection(v) => s.bass_redirection = v,
@@ -1103,7 +1501,13 @@ impl AudioBackend for SimulatedBackend {
                 }
             }
             ControlOp::InputSource(v) => {
-                let max_idx = if s.caps.has_front_mic { 2 } else { 1 };
+                let max_idx = if !s.input_source_options.is_empty() {
+                    s.input_source_options.len().saturating_sub(1)
+                } else if s.caps.has_front_mic {
+                    2
+                } else {
+                    1
+                };
                 s.input_source = v.min(max_idx);
             }
             ControlOp::CaptureVol(v) => s.capture_vol = v.clamp(0, s.capture_vol_max),
@@ -1118,21 +1522,28 @@ impl AudioBackend for SimulatedBackend {
             ControlOp::VoiceFocusAngle(v) => s.voice_focus_angle = v.clamp(20, 180),
             ControlOp::EchoCancelOn(v) => s.echo_cancel_on = v,
             ControlOp::VoiceFxPreset(v) => s.voicefx_preset = v.min(13),
-            ControlOp::FrontVol(v) => s.front_vol = v.clamp(0, 99),
+            ControlOp::FrontVol(v) => s.front_vol = v.clamp(0, s.front_vol_max),
             ControlOp::FrontMute(v) => s.front_unmuted = v,
-            ControlOp::SurroundChVol(v) => s.surround_ch_vol = v.clamp(0, 99),
+            ControlOp::SurroundChVol(v) => {
+                s.surround_ch_vol = v.clamp(0, s.surround_ch_vol_max)
+            }
             ControlOp::SurroundChMute(v) => s.surround_ch_unmuted = v,
-            ControlOp::CenterVol(v) => s.center_vol = v.clamp(0, 99),
+            ControlOp::CenterVol(v) => s.center_vol = v.clamp(0, s.center_vol_max),
             ControlOp::CenterMute(v) => s.center_unmuted = v,
-            ControlOp::LfeVol(v) => s.lfe_vol = v.clamp(0, 99),
+            ControlOp::LfeVol(v) => s.lfe_vol = v.clamp(0, s.lfe_vol_max),
             ControlOp::LfeMute(v) => s.lfe_unmuted = v,
-            ControlOp::WuhVol(v) => s.wuh_vol = v.clamp(0, 99),
+            ControlOp::SideVol(v) => s.side_vol = v.clamp(0, s.side_vol_max),
+            ControlOp::SideMute(v) => s.side_unmuted = v,
+            ControlOp::WuhVol(v) => s.wuh_vol = v.clamp(0, s.wuh_vol_max),
             ControlOp::WuhMute(v) => s.wuh_unmuted = v,
         }
         Ok(())
     }
 
     fn apply_profile(&mut self, profile: &SbxProfile) -> Result<(), String> {
+        if !self.state.caps.has_sbx_dsp {
+            return Err("Hardware SBX DSP is not exposed by this card".to_string());
+        }
         self.apply(ControlOp::OutFxEnable(profile.out_fx_enabled))?;
         self.apply(ControlOp::SurroundOn(profile.surround_on))?;
         self.apply(ControlOp::SurroundLevel(profile.surround_level))?;
@@ -1156,12 +1567,66 @@ impl AudioBackend for SimulatedBackend {
 
     fn raw_controls(&self) -> Vec<RawControlInfo> {
         let s = &self.state;
-        let mut out = vec![
-            RawControlInfo { name: ctl_names::MASTER_VOL.into(), kind: "Integer x2".into(), summary: format!("{}", s.master_vol) },
+        let master_name = if s.driver_family == DriverFamily::UsbAudio {
+            ctl_names::PCM_VOL
+        } else {
+            ctl_names::MASTER_VOL
+        };
+        let mut out = vec![RawControlInfo {
+            name: master_name.into(),
+            kind: "Integer x2".into(),
+            summary: format!("{}/{}", s.master_vol, s.master_vol_max),
+        }];
+        if s.driver_family == DriverFamily::RealtekHda {
+            out.push(RawControlInfo {
+                name: ctl_names::AUTO_MUTE_MODE.into(),
+                kind: "Enumerated x1".into(),
+                summary: if s.hp_auto_detect { "Enabled" } else { "Disabled" }.into(),
+            });
+            out.push(RawControlInfo {
+                name: ctl_names::CHANNEL_MODE.into(),
+                kind: "Enumerated x1".into(),
+                summary: s
+                    .speaker_cfg_options
+                    .get(s.speaker_cfg)
+                    .cloned()
+                    .unwrap_or_else(|| format!("#{}", s.speaker_cfg)),
+            });
+            out.push(RawControlInfo {
+                name: ctl_names::SIDE_VOL.into(),
+                kind: "Integer x2".into(),
+                summary: format!("{}", s.side_vol),
+            });
+            out.push(RawControlInfo {
+                name: ctl_names::REAR_MIC_BOOST_REALTEK.into(),
+                kind: "Integer x2".into(),
+                summary: format!("{}", s.mic_boost),
+            });
+            return out;
+        }
+        if s.driver_family == DriverFamily::UsbAudio {
+            out.push(RawControlInfo {
+                name: ctl_names::SIDE_VOL.into(),
+                kind: "Integer x2".into(),
+                summary: format!("{}", s.side_vol),
+            });
+            out.push(RawControlInfo {
+                name: ctl_names::CAPTURE_VOL.into(),
+                kind: "Integer x2".into(),
+                summary: format!("{}", s.capture_vol),
+            });
+            return out;
+        }
+        let out_name = if s.card_model == CardModel::Ae9 {
+            ctl_names::OUTPUT_SELECT_AE9
+        } else {
+            ctl_names::OUTPUT_SELECT
+        };
+        out.extend([
             RawControlInfo { name: ctl_names::MASTER_SW.into(), kind: "Boolean x2".into(), summary: bool_str(s.master_unmuted) },
-            RawControlInfo { name: ctl_names::OUTPUT_SELECT.into(), kind: "Enumerated x1".into(), summary: format!("#{}", s.output_target) },
+            RawControlInfo { name: out_name.into(), kind: "Enumerated x1".into(), summary: format!("#{}", s.output_target) },
             RawControlInfo { name: ctl_names::DIRECT_MODE.into(), kind: "Boolean x1".into(), summary: bool_str(s.direct_mode) },
-        ];
+        ]);
         if s.caps.has_hp_gain {
             let hp_name = if s.card_model == CardModel::Ae7 {
                 ctl_names::HP_GAIN_AE7
@@ -1207,9 +1672,11 @@ impl AudioBackend for SimulatedBackend {
             RawControlInfo { name: ctl_names::CRYSTALIZER_VOL.into(), kind: "Integer x1".into(), summary: format!("{}", s.crystalizer_level) },
             RawControlInfo { name: ctl_names::XBASS_VOL.into(), kind: "Integer x1".into(), summary: format!("{}", s.xbass_level) },
             RawControlInfo { name: ctl_names::EQ_PREAMP.into(), kind: "Integer x1".into(), summary: format!("{}", db_to_alsa_eq_raw(s.eq_preamp_db)) },
-            RawControlInfo { name: ctl_names::NR_VOL.into(), kind: "Integer x1".into(), summary: format!("{}", s.nr_level) },
-            RawControlInfo { name: ctl_names::VOICEFX_PRESET.into(), kind: "Enumerated x1".into(), summary: format!("#{}", s.voicefx_preset) },
         ]);
+        if s.caps.has_capture {
+            out.push(RawControlInfo { name: ctl_names::NR_VOL.into(), kind: "Integer x1".into(), summary: format!("{}", s.nr_level) });
+            out.push(RawControlInfo { name: ctl_names::VOICEFX_PRESET.into(), kind: "Enumerated x1".into(), summary: format!("#{}", s.voicefx_preset) });
+        }
         out
     }
 }

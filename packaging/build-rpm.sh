@@ -38,7 +38,7 @@ else
   SPEC_FILE="$REPO_DIR/packaging/rpm/sbx-command.spec"
 fi
 
-PKG_VER="0.2.0"
+PKG_VER="0.3.0"
 OUT_DIR="$REPO_DIR/dist"
 
 DISTRO_TAG="${DISTRO_TAG:-}"

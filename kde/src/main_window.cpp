@@ -205,6 +205,40 @@ QString badgeStyle(const QString& kind, bool dark) {
                 : QStringLiteral("background: rgba(25,118,210,0.12); color: #0b5ed7; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;");
 }
 
+QString bannerStyle(bool dark) {
+    return dark
+        ? QStringLiteral("background: rgba(241,196,15,0.14); border: 1px solid rgba(241,196,15,0.35); color: #f8cf4e; border-radius: 8px; padding: 9px 12px; font-size: 12px; font-weight: 600;")
+        : QStringLiteral("background: rgba(217,130,0,0.12); border: 1px solid rgba(217,130,0,0.32); color: #8a4b00; border-radius: 8px; padding: 9px 12px; font-size: 12px; font-weight: 600;");
+}
+
+QLabel* makeWarnBanner(QVBoxLayout* root) {
+    auto* lbl = new QLabel();
+    lbl->setWordWrap(true);
+    lbl->setVisible(false);
+    root->addWidget(lbl);
+    return lbl;
+}
+
+void syncComboOptions(QComboBox* box, const QStringList& items, int selectedIdx) {
+    bool same = (box->count() == items.size());
+    if (same) {
+        for (int i = 0; i < items.size(); ++i) {
+            if (box->itemText(i) != items.at(i)) {
+                same = false;
+                break;
+            }
+        }
+    }
+    QSignalBlocker blocker(box);
+    if (!same) {
+        box->clear();
+        box->addItems(items);
+    }
+    if (selectedIdx >= 0 && selectedIdx < box->count()) {
+        box->setCurrentIndex(selectedIdx);
+    }
+}
+
 }  // namespace
 
 MainWindow::MainWindow(const QString& preferredCard,
@@ -537,8 +571,10 @@ QWidget* MainWindow::buildSbxTab() {
     heroRow->addWidget(sbxMasterSw_);
     root->addWidget(hero);
 
-    auto* profCard = makeCard(false);
-    auto* profLayout = new QVBoxLayout(profCard);
+    sbxBanner_ = makeWarnBanner(root);
+
+    sbxProfCard_ = makeCard(false);
+    auto* profLayout = new QVBoxLayout(sbxProfCard_);
     profLayout->setContentsMargins(14, 12, 14, 12);
     profLayout->setSpacing(10);
     profHdr_ = new QLabel();
@@ -570,7 +606,7 @@ QWidget* MainWindow::buildSbxTab() {
     saveRow->addWidget(profNameEdit_, 1);
     saveRow->addWidget(profSaveBtn_);
     profLayout->addLayout(saveRow);
-    root->addWidget(profCard);
+    root->addWidget(sbxProfCard_);
 
     sbxSurround_ = createFxCard(
         root, 0, 100, QStringLiteral("%"),
@@ -677,6 +713,8 @@ QWidget* MainWindow::buildEqTab() {
     hRow->addWidget(eqResetBtn_);
     hRow->addWidget(eqMasterSw_);
     root->addWidget(hero);
+
+    eqBanner_ = makeWarnBanner(root);
 
     auto* curveCard = makeCard(false);
     auto* curveLayout = new QVBoxLayout(curveCard);
@@ -1035,6 +1073,8 @@ QWidget* MainWindow::buildRecordingTab() {
     hRow->addWidget(recMasterSw_);
     root->addWidget(hero);
 
+    recBanner_ = makeWarnBanner(root);
+
     auto* micCard = makeCard(false);
     auto* micLayout = new QVBoxLayout(micCard);
     micLayout->setContentsMargins(14, 12, 14, 12);
@@ -1124,7 +1164,9 @@ MainWindow::MixerRowRefs MainWindow::createMixerRow(
     const QString& muteOp,
     const QString& volOp) {
     MixerRowRefs r;
-    auto* row = new QHBoxLayout();
+    r.rowWidget = new QWidget();
+    auto* row = new QHBoxLayout(r.rowWidget);
+    row->setContentsMargins(0, 0, 0, 0);
     row->setSpacing(10);
     r.label = new QLabel();
     r.label->setMinimumWidth(185);
@@ -1148,7 +1190,7 @@ MainWindow::MixerRowRefs MainWindow::createMixerRow(
     row->addWidget(r.slider, 1);
     row->addWidget(r.value);
     row->addWidget(r.unmute);
-    parent->addLayout(row);
+    parent->addWidget(r.rowWidget);
     return r;
 }
 
@@ -1169,6 +1211,7 @@ QWidget* MainWindow::buildMixerTab() {
 
     mixFront_ = createMixerRow(mixLayout, QStringLiteral("FrontMute"), QStringLiteral("FrontVol"));
     mixSurround_ = createMixerRow(mixLayout, QStringLiteral("SurroundChMute"), QStringLiteral("SurroundChVol"));
+    mixSide_ = createMixerRow(mixLayout, QStringLiteral("SideMute"), QStringLiteral("SideVol"));
     mixCenter_ = createMixerRow(mixLayout, QStringLiteral("CenterMute"), QStringLiteral("CenterVol"));
     mixLfe_ = createMixerRow(mixLayout, QStringLiteral("LfeMute"), QStringLiteral("LfeVol"));
     mixWuh_ = createMixerRow(mixLayout, QStringLiteral("WuhMute"), QStringLiteral("WuhVol"));
@@ -1374,6 +1417,7 @@ void MainWindow::applyLang(const QString& langCode) {
     sbxTitle_->setText(tStr("sbx_title"));
     sbxDesc_->setText(tStr("sbx_desc"));
     sbxMasterSw_->setText(tStr("sbx_engine_toggle"));
+    sbxBanner_->setText(tStr("sbx_no_hw_banner"));
     profHdr_->setText(tStr("sbx_profiles"));
     profNameEdit_->setPlaceholderText(tStr("sbx_profile_placeholder"));
     profSaveBtn_->setText(tStr("sbx_save_profile"));
@@ -1395,6 +1439,7 @@ void MainWindow::applyLang(const QString& langCode) {
     // EQ tab
     eqTitle_->setText(tStr("eq_title"));
     eqDesc_->setText(tStr("eq_desc"));
+    eqBanner_->setText(tStr("eq_no_hw_banner"));
     eqResetBtn_->setText(tStr("eq_reset_flat"));
     eqPreampLbl_->setText(tStr("eq_preamp"));
     setComboItems(eqPresetCombo_, tList("eq_presets"), s.value(QStringLiteral("eq_preset")).toInt());
@@ -1485,6 +1530,7 @@ void MainWindow::applyLang(const QString& langCode) {
     mixHdr_->setText(tStr("mix_title"));
     mixFront_.label->setText(tStr("mix_front"));
     mixSurround_.label->setText(tStr("mix_surround"));
+    mixSide_.label->setText(tStr("mix_side"));
     mixCenter_.label->setText(tStr("mix_center"));
     mixLfe_.label->setText(tStr("mix_lfe"));
     mixWuh_.label->setText(tStr("mix_wuh"));
@@ -1592,6 +1638,8 @@ void MainWindow::syncUi() {
     lastPayload_ = core_.statePayload();
     const QJsonObject s = lastPayload_.value(QStringLiteral("state")).toObject();
     const QJsonObject caps = s.value(QStringLiteral("caps")).toObject();
+    const QString driverFamily = s.value(QStringLiteral("driver_family")).toString();
+    const QString cardModel = s.value(QStringLiteral("card_model")).toString();
     const QString modelTitle =
         s.value(QStringLiteral("model_title")).toString(QStringLiteral("Sound Blaster"));
     setWindowTitle(QStringLiteral("%1 — %2 (KDE Plasma 6)").arg(tStr("app_title"), modelTitle));
@@ -1608,14 +1656,36 @@ void MainWindow::syncUi() {
         modeBadge_->setText(QStringLiteral("%1 (hw:%2)").arg(tStr("badge_live_prefix")).arg(cardIdx));
         modeBadge_->setStyleSheet(badgeStyle(QStringLiteral("Ok"), isDark_));
     }
-    bool extOk = caps.value(QStringLiteral("has_eq_preamp")).toBool() &&
-                 caps.value(QStringLiteral("has_direct_mode")).toBool();
-    capBadge_->setText(extOk ? tStr("cap_extended") : tStr("cap_stock"));
+    const bool extOk = caps.value(QStringLiteral("has_eq_preamp")).toBool() &&
+                       caps.value(QStringLiteral("has_direct_mode")).toBool();
+    if (driverFamily == QLatin1String("RealtekHda")) {
+        capBadge_->setText(tStr("cap_realtek"));
+    } else if (driverFamily == QLatin1String("UsbAudio")) {
+        capBadge_->setText(tStr("cap_usb"));
+    } else if (cardModel == QLatin1String("Ae9") && !extOk) {
+        capBadge_->setText(tStr("cap_ae9"));
+    } else {
+        capBadge_->setText(extOk ? tStr("cap_extended") : tStr("cap_stock"));
+    }
     sidebarHwLbl_->setText(s.value(QStringLiteral("backend_label")).toString());
 
+    const bool hasOutSel = caps.value(QStringLiteral("has_output_select")).toBool(true);
+    const bool hasDirect = caps.value(QStringLiteral("has_direct_mode")).toBool();
+    const bool hasSbx = caps.value(QStringLiteral("has_sbx_dsp")).toBool(true);
+    const bool hasHwEq = caps.value(QStringLiteral("has_hardware_eq")).toBool(true);
+    const bool hasAutoDetect = caps.value(QStringLiteral("has_hp_auto_detect")).toBool(true);
+    const bool hasSpkCfg = caps.value(QStringLiteral("has_speaker_cfg")).toBool(true);
+    const bool hasBassRedir = caps.value(QStringLiteral("has_bass_redirection")).toBool(true);
+    const bool hasSide = caps.value(QStringLiteral("has_side_channel")).toBool(false);
+    const bool hasCap = caps.value(QStringLiteral("has_capture")).toBool(true);
+    const bool hasCv = caps.value(QStringLiteral("has_crystalvoice")).toBool(true);
+
     int outTarget = s.value(QStringLiteral("output_target")).toInt(1);
+    spkQuickBtn_->setEnabled(hasOutSel);
+    hpQuickBtn_->setEnabled(hasOutSel);
     spkQuickBtn_->setChecked(outTarget == 0);
     hpQuickBtn_->setChecked(outTarget != 0);
+    footerDirectSw_->setEnabled(hasDirect);
     footerDirectSw_->setChecked(s.value(QStringLiteral("direct_mode")).toBool());
     bool masterUnmuted = s.value(QStringLiteral("master_unmuted")).toBool(true);
     int masterMax = std::max(1, s.value(QStringLiteral("master_vol_max")).toInt(99));
@@ -1632,6 +1702,13 @@ void MainWindow::syncUi() {
     footerMasterVal_->style()->polish(footerMasterVal_);
 
     // SBX tab
+    sbxBanner_->setStyleSheet(bannerStyle(isDark_));
+    sbxBanner_->setText(tStr("sbx_no_hw_banner"));
+    sbxBanner_->setVisible(!hasSbx);
+    sbxMasterSw_->setEnabled(hasSbx);
+    for (QFrame* f : {sbxProfCard_, sbxSurround_.card, sbxCrystalizer_.card, sbxXBass_.card, sbxSmartVol_.card, sbxDialog_.card}) {
+        if (f) f->setEnabled(hasSbx);
+    }
     sbxMasterSw_->setChecked(s.value(QStringLiteral("out_fx_enabled")).toBool());
     sbxSurround_.toggle->setChecked(s.value(QStringLiteral("surround_on")).toBool());
     const int surrLvl = s.value(QStringLiteral("surround_level")).toInt();
@@ -1663,13 +1740,20 @@ void MainWindow::syncUi() {
     sbxDialog_.value->setText(QStringLiteral("%1 %").arg(dlgLvl));
 
     // EQ tab
+    eqBanner_->setStyleSheet(bannerStyle(isDark_));
+    eqBanner_->setText(tStr("eq_no_hw_banner"));
+    eqBanner_->setVisible(!hasHwEq);
+    eqMasterSw_->setEnabled(hasHwEq);
+    eqPresetCombo_->setEnabled(hasHwEq);
+    eqResetBtn_->setEnabled(hasHwEq);
     eqMasterSw_->setChecked(s.value(QStringLiteral("eq_on")).toBool());
     eqPresetCombo_->setCurrentIndex(s.value(QStringLiteral("eq_preset")).toInt());
     bool hasPreamp = caps.value(QStringLiteral("has_eq_preamp")).toBool();
-    eqPreampSlider_->setEnabled(hasPreamp);
+    eqPreampSlider_->setEnabled(hasHwEq && hasPreamp);
     const int preampDb = s.value(QStringLiteral("eq_preamp_db")).toInt();
     eqPreampSlider_->setValue(preampDb);
     eqPreampVal_->setText(formatSignedDb(preampDb));
+    eqPreampHint_->setVisible(hasHwEq);
     eqPreampHint_->setText(hasPreamp ? tStr("eq_preamp_ok") : tStr("eq_preamp_missing"));
 
     const QJsonArray bandLabels = lastPayload_.value(QStringLiteral("eq_band_labels")).toArray();
@@ -1677,15 +1761,18 @@ void MainWindow::syncUi() {
     for (int i = 0; i < 10; ++i) {
         if (i < bandLabels.size()) eqBandLabels_[i]->setText(bandLabels.at(i).toString());
         int db = (i < bandsArr.size()) ? bandsArr.at(i).toInt() : 0;
+        eqBandSliders_[i]->setEnabled(hasHwEq);
         eqBandSliders_[i]->setValue(db);
         eqBandVals_[i]->setText(formatSignedDb(db));
     }
 
     // Playback tab
+    pbOutputCombo_->setEnabled(hasOutSel);
     pbOutputCombo_->setCurrentIndex(outTarget);
+    pbAutoDetectSw_->setEnabled(hasAutoDetect);
     pbAutoDetectSw_->setChecked(s.value(QStringLiteral("hp_auto_detect")).toBool());
     pbDirectSw_->setChecked(s.value(QStringLiteral("direct_mode")).toBool());
-    pbDirectSw_->setEnabled(caps.value(QStringLiteral("has_direct_mode")).toBool());
+    pbDirectSw_->setEnabled(hasDirect);
     const bool hasHpGain = caps.value(QStringLiteral("has_hp_gain")).toBool(true);
     const bool hasSoundFilter = caps.value(QStringLiteral("has_sound_filter")).toBool(true);
     pbHpGainCombo_->setEnabled(hasHpGain);
@@ -1693,7 +1780,7 @@ void MainWindow::syncUi() {
     pbFilterCombo_->setEnabled(hasSoundFilter);
     pbFilterCombo_->setCurrentIndex(s.value(QStringLiteral("sound_filter")).toInt());
     pbDacHint_->setText(tStr("pb_dac_missing"));
-    pbDacHint_->setVisible(!hasHpGain && !hasSoundFilter);
+    pbDacHint_->setVisible(hasSbx && !hasHpGain && !hasSoundFilter);
 
     const bool hasLed = caps.value(QStringLiteral("has_led_strip")).toBool(false);
     pbLedCard_->setVisible(hasLed);
@@ -1716,11 +1803,26 @@ void MainWindow::syncUi() {
             .arg(ledG, 2, 16, QLatin1Char('0'))
             .arg(ledB, 2, 16, QLatin1Char('0'))
             .toUpper());
-    pbSpkCfgCombo_->setCurrentIndex(s.value(QStringLiteral("speaker_cfg")).toInt());
+
+    QStringList spkOpts;
+    for (const QJsonValue& v : s.value(QStringLiteral("speaker_cfg_options")).toArray()) {
+        spkOpts.append(v.toString());
+    }
+    if (spkOpts.isEmpty()) {
+        for (const QJsonValue& v : lastPayload_.value(QStringLiteral("speaker_configs")).toArray()) {
+            spkOpts.append(v.toString());
+        }
+    }
+    syncComboOptions(pbSpkCfgCombo_, spkOpts, s.value(QStringLiteral("speaker_cfg")).toInt());
+    pbSpkCfgCombo_->setEnabled(hasSpkCfg && !s.value(QStringLiteral("speaker_cfg_options")).toArray().isEmpty());
+    pbFullFrontSw_->setEnabled(hasBassRedir);
     pbFullFrontSw_->setChecked(s.value(QStringLiteral("full_range_front")).toBool());
+    pbFullRearSw_->setEnabled(hasBassRedir);
     pbFullRearSw_->setChecked(s.value(QStringLiteral("full_range_rear")).toBool());
+    pbBassRedirSw_->setEnabled(hasBassRedir);
     pbBassRedirSw_->setChecked(s.value(QStringLiteral("bass_redirection")).toBool());
     const int bxStep = s.value(QStringLiteral("bass_redirection_xover_step")).toInt(8);
+    pbBassXoverSlider_->setEnabled(hasBassRedir);
     pbBassXoverSlider_->setValue(bxStep);
     pbBassXoverVal_->setText(QStringLiteral("%1 Hz").arg(bxStep * 10));
     bool hasSub = caps.value(QStringLiteral("has_sub_gain")).toBool();
@@ -1745,57 +1847,85 @@ void MainWindow::syncUi() {
     }
 
     // Recording tab
-    recMasterSw_->setChecked(s.value(QStringLiteral("in_fx_enabled")).toBool());
-    const int inputCount = caps.value(QStringLiteral("has_front_mic")).toBool() ? 3 : 2;
-    if (recSrcCombo_->count() != inputCount) {
-        const QStringList activeInputs = tList("input_sources").mid(0, inputCount);
-        const int curSrc =
-            std::min(s.value(QStringLiteral("input_source")).toInt(), std::max(0, static_cast<int>(activeInputs.size()) - 1));
-        setComboItems(recSrcCombo_, activeInputs, curSrc);
+    recBanner_->setStyleSheet(bannerStyle(isDark_));
+    if (!hasCap) {
+        recBanner_->setText(tStr("rec_ae9_disabled_banner"));
+        recBanner_->setVisible(true);
+    } else if (!hasCv) {
+        recBanner_->setText(tStr("rec_no_cv_banner"));
+        recBanner_->setVisible(true);
     } else {
-        recSrcCombo_->setCurrentIndex(
-            std::min(s.value(QStringLiteral("input_source")).toInt(), std::max(0, recSrcCombo_->count() - 1)));
+        recBanner_->setVisible(false);
     }
+
+    QStringList srcOpts;
+    for (const QJsonValue& v : s.value(QStringLiteral("input_source_options")).toArray()) {
+        srcOpts.append(v.toString());
+    }
+    if (srcOpts.isEmpty()) {
+        const int inputCount = caps.value(QStringLiteral("has_front_mic")).toBool() ? 3 : 2;
+        srcOpts = tList("input_sources").mid(0, inputCount);
+    }
+    const int curSrc =
+        std::min(s.value(QStringLiteral("input_source")).toInt(), std::max(0, static_cast<int>(srcOpts.size()) - 1));
+    syncComboOptions(recSrcCombo_, srcOpts, curSrc);
+    recSrcCombo_->setEnabled(hasCap && !srcOpts.isEmpty());
+    recBoostCombo_->setEnabled(hasCap && driverFamily != QLatin1String("UsbAudio"));
     recBoostCombo_->setCurrentIndex(s.value(QStringLiteral("mic_boost")).toInt());
+    recCapSw_->setEnabled(hasCap);
     recCapSw_->setChecked(s.value(QStringLiteral("capture_unmuted")).toBool(true));
+    recCapVolSlider_->setEnabled(hasCap);
     recCapVolSlider_->setRange(0, std::max(1, s.value(QStringLiteral("capture_vol_max")).toInt(99)));
     const int capVol = s.value(QStringLiteral("capture_vol")).toInt(80);
     recCapVolSlider_->setValue(capVol);
     recCapVolVal_->setText(QString::number(capVol));
 
+    recMasterSw_->setEnabled(hasCv);
+    recMasterSw_->setChecked(s.value(QStringLiteral("in_fx_enabled")).toBool());
+    recNr_.toggle->setEnabled(hasCv);
     recNr_.toggle->setChecked(s.value(QStringLiteral("nr_on")).toBool());
-    recNr_.slider->setEnabled(caps.value(QStringLiteral("has_nr_level")).toBool());
+    recNr_.slider->setEnabled(hasCv && caps.value(QStringLiteral("has_nr_level")).toBool());
     const int nrLvl = s.value(QStringLiteral("nr_level")).toInt(50);
     recNr_.slider->setValue(nrLvl);
     recNr_.value->setText(QStringLiteral("%1 %").arg(nrLvl));
 
+    recSvm_.toggle->setEnabled(hasCv);
     recSvm_.toggle->setChecked(s.value(QStringLiteral("mic_svm_on")).toBool());
+    recSvm_.slider->setEnabled(hasCv);
     const int svmLvl = s.value(QStringLiteral("mic_svm_level")).toInt(74);
     recSvm_.slider->setValue(svmLvl);
     recSvm_.value->setText(QStringLiteral("%1 %").arg(svmLvl));
 
+    recVf_.toggle->setEnabled(hasCv);
     recVf_.toggle->setChecked(s.value(QStringLiteral("voice_focus_on")).toBool());
+    recVf_.slider->setEnabled(hasCv);
     const int vfAng = s.value(QStringLiteral("voice_focus_angle")).toInt(30);
     recVf_.slider->setValue(vfAng);
     recVf_.value->setText(QStringLiteral("%1 deg").arg(vfAng));
 
     bool hasAec = caps.value(QStringLiteral("has_echo_cancel")).toBool();
-    recAecSw_->setEnabled(hasAec);
+    recAecSw_->setEnabled(hasCv && hasAec);
     recAecSw_->setChecked(s.value(QStringLiteral("echo_cancel_on")).toBool());
+    recAecHint_->setVisible(hasCv);
     recAecHint_->setText(hasAec ? tStr("rec_aec_ok") : tStr("rec_aec_disabled"));
+    recVoiceFxCombo_->setEnabled(hasCv);
     recVoiceFxCombo_->setCurrentIndex(s.value(QStringLiteral("voicefx_preset")).toInt());
 
     // Mixer tab
-    auto syncMix = [](const MixerRowRefs& m, bool unmuted, int vol) {
+    mixSide_.rowWidget->setVisible(hasSide);
+    mixWuh_.rowWidget->setVisible(driverFamily == QLatin1String("Ca0132") && hasCap);
+    auto syncMix = [](const MixerRowRefs& m, bool unmuted, int vol, int volMax) {
+        m.slider->setRange(0, std::max(1, volMax));
         m.unmute->setChecked(unmuted);
         m.slider->setValue(vol);
         m.value->setText(QString::number(vol));
     };
-    syncMix(mixFront_, s.value(QStringLiteral("front_unmuted")).toBool(true), s.value(QStringLiteral("front_vol")).toInt(90));
-    syncMix(mixSurround_, s.value(QStringLiteral("surround_ch_unmuted")).toBool(true), s.value(QStringLiteral("surround_ch_vol")).toInt(90));
-    syncMix(mixCenter_, s.value(QStringLiteral("center_unmuted")).toBool(true), s.value(QStringLiteral("center_vol")).toInt(90));
-    syncMix(mixLfe_, s.value(QStringLiteral("lfe_unmuted")).toBool(true), s.value(QStringLiteral("lfe_vol")).toInt(90));
-    syncMix(mixWuh_, s.value(QStringLiteral("wuh_unmuted")).toBool(false), s.value(QStringLiteral("wuh_vol")).toInt(0));
+    syncMix(mixFront_, s.value(QStringLiteral("front_unmuted")).toBool(true), s.value(QStringLiteral("front_vol")).toInt(90), s.value(QStringLiteral("front_vol_max")).toInt(99));
+    syncMix(mixSurround_, s.value(QStringLiteral("surround_ch_unmuted")).toBool(true), s.value(QStringLiteral("surround_ch_vol")).toInt(90), s.value(QStringLiteral("surround_ch_vol_max")).toInt(99));
+    syncMix(mixSide_, s.value(QStringLiteral("side_unmuted")).toBool(true), s.value(QStringLiteral("side_vol")).toInt(90), s.value(QStringLiteral("side_vol_max")).toInt(99));
+    syncMix(mixCenter_, s.value(QStringLiteral("center_unmuted")).toBool(true), s.value(QStringLiteral("center_vol")).toInt(90), s.value(QStringLiteral("center_vol_max")).toInt(99));
+    syncMix(mixLfe_, s.value(QStringLiteral("lfe_unmuted")).toBool(true), s.value(QStringLiteral("lfe_vol")).toInt(90), s.value(QStringLiteral("lfe_vol_max")).toInt(99));
+    syncMix(mixWuh_, s.value(QStringLiteral("wuh_unmuted")).toBool(false), s.value(QStringLiteral("wuh_vol")).toInt(0), s.value(QStringLiteral("wuh_vol_max")).toInt(99));
 
     refreshDiagnosticsAndRaw(s);
     syncing_ = false;

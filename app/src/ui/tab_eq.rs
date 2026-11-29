@@ -17,6 +17,7 @@ use crate::ui::eq_curve::build_eq_curve_widget;
 pub struct EqTabRefs {
     title: Label,
     sub: Label,
+    eq_banner: Label,
     reset_btn: Button,
     eq_sw: Switch,
     preset_dd: DropDown,
@@ -72,6 +73,13 @@ pub fn build_eq_tab(
     header.append(&reset_btn);
     header.append(&eq_sw);
     root.append(&header);
+
+    let eq_banner = Label::new(None);
+    eq_banner.set_halign(gtk4::Align::Start);
+    eq_banner.set_wrap(true);
+    eq_banner.add_css_class("sbx-banner-warn");
+    eq_banner.set_visible(false);
+    root.append(&eq_banner);
 
     // Frequency response curve
     let curve_card = GtkBox::new(Orientation::Vertical, 8);
@@ -204,6 +212,7 @@ pub fn build_eq_tab(
     let refs = EqTabRefs {
         title,
         sub,
+        eq_banner,
         reset_btn,
         eq_sw,
         preset_dd,
@@ -223,11 +232,13 @@ impl EqTabRefs {
         let t = text(lang);
         self.title.set_text(t.eq_title);
         self.sub.set_text(t.eq_desc);
+        self.eq_banner.set_text(t.eq_no_hw_banner);
         self.reset_btn.set_label(t.eq_reset_flat);
         self.preamp_lbl.set_text(t.eq_preamp);
         self.preset_dd
             .set_model(Some(&StringList::new(&t.eq_presets)));
         self.preset_dd.set_selected(s.eq_preset as u32);
+        self.preamp_hint.set_visible(s.caps.has_hardware_eq);
         self.preamp_hint.set_text(if s.caps.has_eq_preamp {
             t.eq_preamp_ok
         } else {
@@ -241,11 +252,18 @@ impl EqTabRefs {
 
     pub fn sync(&self, s: &Ae7State, lang: Lang) {
         let t = text(lang);
+        let hw_eq = s.caps.has_hardware_eq;
+        self.eq_banner.set_visible(!hw_eq);
+        self.eq_sw.set_sensitive(hw_eq);
+        self.preset_dd.set_sensitive(hw_eq);
+        self.reset_btn.set_sensitive(hw_eq);
+
         self.eq_sw.set_active(s.eq_on);
         self.preset_dd.set_selected(s.eq_preset as u32);
-        self.preamp_scale.set_sensitive(s.caps.has_eq_preamp);
+        self.preamp_scale.set_sensitive(hw_eq && s.caps.has_eq_preamp);
         self.preamp_scale.set_value(s.eq_preamp_db as f64);
         self.preamp_val.set_text(&format!("{:+} dB", s.eq_preamp_db));
+        self.preamp_hint.set_visible(hw_eq);
         self.preamp_hint.set_text(if s.caps.has_eq_preamp {
             t.eq_preamp_ok
         } else {
@@ -254,6 +272,7 @@ impl EqTabRefs {
 
         for (i, sc) in self.band_scales.iter().enumerate() {
             let db = s.eq_bands_db[i];
+            sc.set_sensitive(hw_eq);
             sc.set_value(db as f64);
             self.band_vals[i].set_text(&format!("{db:+} dB"));
         }

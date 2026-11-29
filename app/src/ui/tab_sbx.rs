@@ -19,21 +19,26 @@ pub struct SbxTabRefs {
     sub: Label,
     outfx_lbl: Label,
     outfx_switch: Switch,
+    no_hw_banner: Label,
+    profile_card: GtkBox,
     prof_hdr: Label,
     profile_entry: Entry,
     save_btn: Button,
     profiles_flow: FlowBox,
 
+    surround_row: GtkBox,
     surround_lbl: Label,
     surround_desc: Label,
     surround_sw: Switch,
     surround_scale: Scale,
 
+    crystalizer_row: GtkBox,
     crystalizer_lbl: Label,
     crystalizer_desc: Label,
     crystalizer_sw: Switch,
     crystalizer_scale: Scale,
 
+    xbass_row: GtkBox,
     xbass_lbl: Label,
     xbass_desc: Label,
     xbass_sw: Switch,
@@ -42,6 +47,7 @@ pub struct SbxTabRefs {
     xbass_xover_scale: Scale,
     xbass_xover_val: Label,
 
+    smart_row: GtkBox,
     smart_lbl: Label,
     smart_desc: Label,
     smart_vol_sw: Switch,
@@ -49,6 +55,7 @@ pub struct SbxTabRefs {
     mode_lbl: Label,
     smart_vol_mode: DropDown,
 
+    dialog_row: GtkBox,
     dialog_lbl: Label,
     dialog_desc: Label,
     dialog_sw: Switch,
@@ -106,6 +113,13 @@ pub fn build_sbx_tab(
     header_card.append(&outfx_lbl);
     header_card.append(&outfx_switch);
     root.append(&header_card);
+
+    let no_hw_banner = Label::new(None);
+    no_hw_banner.set_halign(gtk4::Align::Start);
+    no_hw_banner.set_wrap(true);
+    no_hw_banner.add_css_class("sbx-banner-warn");
+    no_hw_banner.set_visible(false);
+    root.append(&no_hw_banner);
 
     // Profiles card
     let profile_card = GtkBox::new(Orientation::Vertical, 10);
@@ -344,18 +358,23 @@ pub fn build_sbx_tab(
         sub,
         outfx_lbl,
         outfx_switch,
+        no_hw_banner,
+        profile_card,
         prof_hdr,
         profile_entry,
         save_btn,
         profiles_flow,
+        surround_row,
         surround_lbl,
         surround_desc,
         surround_sw,
         surround_scale,
+        crystalizer_row,
         crystalizer_lbl,
         crystalizer_desc,
         crystalizer_sw,
         crystalizer_scale,
+        xbass_row,
         xbass_lbl,
         xbass_desc,
         xbass_sw,
@@ -363,12 +382,14 @@ pub fn build_sbx_tab(
         xover_lbl,
         xbass_xover_scale,
         xbass_xover_val,
+        smart_row,
         smart_lbl,
         smart_desc,
         smart_vol_sw,
         smart_vol_scale,
         mode_lbl,
         smart_vol_mode,
+        dialog_row,
         dialog_lbl,
         dialog_desc,
         dialog_sw,
@@ -384,6 +405,7 @@ impl SbxTabRefs {
         self.title.set_text(t.sbx_title);
         self.sub.set_text(t.sbx_desc);
         self.outfx_lbl.set_text(t.sbx_engine_toggle);
+        self.no_hw_banner.set_text(t.sbx_no_hw_banner);
         self.prof_hdr.set_text(t.sbx_profiles);
         self.profile_entry
             .set_placeholder_text(Some(t.sbx_profile_placeholder));
@@ -411,6 +433,20 @@ impl SbxTabRefs {
     }
 
     pub fn sync(&self, s: &Ae7State) {
+        let hw_sbx = s.caps.has_sbx_dsp;
+        self.no_hw_banner.set_visible(!hw_sbx);
+        self.outfx_switch.set_sensitive(hw_sbx);
+        for w in [
+            &self.profile_card,
+            &self.surround_row,
+            &self.crystalizer_row,
+            &self.xbass_row,
+            &self.smart_row,
+            &self.dialog_row,
+        ] {
+            w.set_sensitive(hw_sbx);
+        }
+
         self.outfx_switch.set_active(s.out_fx_enabled);
         self.surround_sw.set_active(s.surround_on);
         self.surround_scale.set_value(s.surround_level as f64);

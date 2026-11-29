@@ -43,7 +43,7 @@ case "$VARIANT" in
     ;;
 esac
 
-PKG_VER="0.2.0"
+PKG_VER="0.3.0"
 PKG_REV="1"
 DISTRO_TAG=""
 if [[ -r /etc/os-release ]]; then
@@ -138,13 +138,13 @@ Maintainer: Local User <ter@localhost>
 Installed-Size: $INSTALLED_KB
 Depends: ${SHLIBS_DEP}, alsa-utils, pciutils
 Recommends: dkms, build-essential, curl, patch, linux-firmware | firmware-misc-nonfree${EXTRA_REC}
-Description: Sound Blaster CA0132 Command Control Center ($VARIANT)
+Description: Sound Blaster Linux Command Control Center ($VARIANT)
  $TOOLKIT_DESC replicating Sound Blaster Command
- for Creative Sound Blaster AE-7, AE-5 / AE-5 Plus / Pure Edition, and
- Sound Blaster Z / Z SE (CA0132 HDA codec) on Debian and Ubuntu.
+ for Creative Sound Blaster AE-7, AE-9, AE-5 / AE-5 Plus / Pure Edition,
+ Sound Blaster Z / Z SE, Audigy Fx V2, and Audigy Fx Pro on Debian and Ubuntu.
  Includes SBX Acoustic Engine, 10-band EQ + Preamp, Headphone Gain,
  SABRE DAC Filters, AE-5 RGB LED Strip, Direct Mode, CrystalVoice,
- PipeWire/WirePlumber fix, and optional DKMS kernel driver extension patches.
+ AE-9 DSP overlay extractor, PipeWire/WirePlumber fix, and optional DKMS patches.
 EOF
 
 printf '%s\n' "$WP_ETC_FILE" > "$ROOT/DEBIAN/conffiles"
@@ -168,6 +168,7 @@ case "\$1" in
     echo " - GUI app:          $PKG_NAME"
     echo " - Diagnose card:    ${CMD_PREFIX}-diagnose"
     echo " - Fix sound now:    ${CMD_PREFIX}-fix-sound headphone   (or speakers)"
+    echo " - AE-9 overlay:     ${CMD_PREFIX}-extract-ae9 --exe <AECMDMasterInstaller.exe>"
     echo " - Install DKMS mod: sudo ${CMD_PREFIX}-install-dkms"
     echo "================================================================"
     ;;

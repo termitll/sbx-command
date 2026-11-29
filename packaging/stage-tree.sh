@@ -77,8 +77,10 @@ strip --strip-unneeded "$ROOT/usr/bin/$PKG_NAME" 2>/dev/null || true
 
 install -m 0755 "$REPO_DIR/scripts/diagnose-ae7.sh" "$ROOT/usr/lib/$PKG_NAME/diagnose-ae7.sh"
 install -m 0755 "$REPO_DIR/scripts/fix-sound-now.sh" "$ROOT/usr/lib/$PKG_NAME/fix-sound-now.sh"
+install -m 0755 "$REPO_DIR/scripts/extract-ae9-overlay.sh" "$ROOT/usr/lib/$PKG_NAME/extract-ae9-overlay.sh"
 ln -sf "../lib/$PKG_NAME/diagnose-ae7.sh" "$ROOT/usr/bin/${CMD_PREFIX}-diagnose"
 ln -sf "../lib/$PKG_NAME/fix-sound-now.sh" "$ROOT/usr/bin/${CMD_PREFIX}-fix-sound"
+ln -sf "../lib/$PKG_NAME/extract-ae9-overlay.sh" "$ROOT/usr/bin/${CMD_PREFIX}-extract-ae9"
 
 install -m 0644 "$DESKTOP_FILE" "$ROOT/usr/share/applications/${PKG_NAME}.desktop"
 install -m 0644 "$REPO_DIR/packaging/sbx-command.svg" \
@@ -86,6 +88,8 @@ install -m 0644 "$REPO_DIR/packaging/sbx-command.svg" \
 
 install -m 0644 "$REPO_DIR/configs/wireplumber/51-ae7.conf" \
   "$ROOT/usr/share/$PKG_NAME/wireplumber/51-ae7.conf"
+install -m 0644 "$REPO_DIR/configs/wireplumber/52-ae9-no-capture.conf" \
+  "$ROOT/usr/share/$PKG_NAME/wireplumber/52-ae9-no-capture.conf"
 install -m 0644 "$REPO_DIR/configs/wireplumber/51-ae7.conf" \
   "$ROOT/etc/wireplumber/wireplumber.conf.d/${WP_ETC_NAME}"
 install -m 0644 "$REPO_DIR/configs/modprobe.d/ae7-hda.conf" \

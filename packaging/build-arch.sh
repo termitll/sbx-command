@@ -39,7 +39,7 @@ else
   INSTALL_NAME="sbx-command.install"
 fi
 
-PKG_VER="0.2.0"
+PKG_VER="0.3.0"
 OUT_DIR="$REPO_DIR/dist"
 
 if [[ "$(id -u)" -eq 0 ]]; then

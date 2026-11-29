@@ -1,9 +1,9 @@
 %global debug_package %{nil}
 
 Name:           sbx-command-kde
-Version:        0.2.0
+Version:        0.3.0
 Release:        1%{?distro_tag}%{!?distro_tag:%{?dist}}
-Summary:        Sound Blaster Command Control Center for KDE Plasma 6 (Qt 6 + ALSA)
+Summary:        Sound Blaster Control Center for KDE Plasma 6 (Qt 6 + ALSA)
 
 License:        GPL-2.0-or-later
 URL:            https://github.com/termitll/soundblaster-ae7-command
@@ -27,12 +27,12 @@ Recommends:     dkms gcc make curl patch linux-firmware plasma-breeze
 
 %description
 Native Rust Core + Qt 6 (KDE Plasma 6 Breeze) + ALSA control center replicating
-Sound Blaster Command for Creative Sound Blaster AE-7, AE-5 / AE-5 Plus /
-Pure Edition, and Sound Blaster Z / Z SE (CA0132 HDA codec) on Linux,
-with zero GTK runtime dependencies.
+Sound Blaster Command for Creative Sound Blaster AE-7, AE-9 / AE-9 PE
+(via verzic/sb-ae9), AE-5 / AE-5 Plus / Pure Edition, Sound Blaster Z / Z SE,
+Audigy Fx V2, and Audigy Fx Pro on Linux, with zero GTK runtime dependencies.
 Includes SBX Acoustic Engine, 10-band EQ + Preamp, Headphone Gain,
 SABRE DAC Filters, AE-5 RGB LED Strip, Direct Mode, CrystalVoice,
-PipeWire/WirePlumber fix, and optional DKMS kernel driver extension patches.
+AE-9 DSP overlay extractor, PipeWire/WirePlumber fix, and DKMS patches.
 
 %prep
 %setup -q -n %{name}-%{version}
@@ -78,16 +78,20 @@ done
 %{_bindir}/sbx-command-kde
 %{_bindir}/sbx-kde-diagnose
 %{_bindir}/sbx-kde-fix-sound
+%{_bindir}/sbx-kde-extract-ae9
 %{_bindir}/sbx-kde-install-dkms
 %dir %{_prefix}/lib/sbx-command-kde
 %{_prefix}/lib/sbx-command-kde/diagnose-ae7.sh
 %{_prefix}/lib/sbx-command-kde/fix-sound-now.sh
+%{_prefix}/lib/sbx-command-kde/extract-ae9-overlay.sh
 %{_datadir}/applications/sbx-command-kde.desktop
 %{_datadir}/icons/hicolor/scalable/apps/sbx-command-kde.svg
 %{_datadir}/sbx-command-kde
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/52-ae7-kde.conf
 
 %changelog
+* Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.3.0-1
+- Add Sound Blaster AE-9 (verzic/sb-ae9 + overlay extractor), Audigy Fx V2 (ALC1220), and Audigy Fx Pro (USB ALC4082)
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.2.0-1
 - Add Sound BlasterX AE-5 Plus / Pure Edition (RGB LED + 3 inputs) and Sound Blaster Z SE support
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.1.0-1

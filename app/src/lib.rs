@@ -12,7 +12,7 @@ mod tests {
     use crate::alsa_backend::{AudioBackend, ControlOp, SimulatedBackend};
     use crate::i18n::{localize_profile_name, text};
     use crate::model::{
-        Ae7State, CardModel, alsa_eq_raw_to_db, db_to_alsa_eq_raw, master_percent,
+        Ae7State, CardModel, DriverFamily, alsa_eq_raw_to_db, db_to_alsa_eq_raw, master_percent,
     };
     use crate::profiles::{builtin_profiles, eq_preset_bands_db};
     use crate::settings::{Lang, ThemePreference, resolve_is_dark};
@@ -128,5 +128,36 @@ mod tests {
         let mut ae7 = SimulatedBackend::with_model(CardModel::Ae7);
         ae7.apply(ControlOp::InputSource(2)).unwrap();
         assert_eq!(ae7.state().input_source, 1);
+    }
+
+    #[test]
+    fn stage2_and_ae9_models_expose_expected_capabilities() {
+        assert_eq!(CardModel::from_cli_str("ae9"), Some(CardModel::Ae9));
+        assert_eq!(CardModel::from_cli_str("fxv2"), Some(CardModel::AudigyFxV2));
+        assert_eq!(CardModel::from_cli_str("fxpro"), Some(CardModel::AudigyFxPro));
+        assert_eq!(CardModel::from_cli_str("aex"), None);
+
+        let ae9 = Ae7State::demo_for(CardModel::Ae9);
+        assert_eq!(ae9.driver_family, DriverFamily::Ca0132);
+        assert!(ae9.caps.has_sbx_dsp);
+        assert!(!ae9.caps.has_capture);
+        assert!(ae9.caps.has_hp_gain);
+
+        let mut fxv2 = SimulatedBackend::with_model(CardModel::AudigyFxV2);
+        assert_eq!(fxv2.state().driver_family, DriverFamily::RealtekHda);
+        assert!(!fxv2.state().caps.has_sbx_dsp);
+        assert!(!fxv2.state().caps.has_hardware_eq);
+        assert!(fxv2.state().caps.has_side_channel);
+        assert_eq!(fxv2.state().speaker_cfg_options.len(), 4);
+        fxv2.apply(ControlOp::SideVol(64)).unwrap();
+        fxv2.apply(ControlOp::SideMute(false)).unwrap();
+        assert_eq!(fxv2.state().side_vol, 64);
+        assert!(!fxv2.state().side_unmuted);
+
+        let fxpro = Ae7State::demo_for(CardModel::AudigyFxPro);
+        assert_eq!(fxpro.driver_family, DriverFamily::UsbAudio);
+        assert!(!fxpro.caps.has_sbx_dsp);
+        assert!(fxpro.caps.has_capture);
+        assert!(fxpro.caps.has_side_channel);
     }
 }

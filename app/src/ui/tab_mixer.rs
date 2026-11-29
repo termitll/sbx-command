@@ -7,7 +7,7 @@ use gtk4::{Box as GtkBox, Button, Label, Orientation, Scale, ScrolledWindow, Swi
 use crate::alsa_backend::{ControlOp, RawControlInfo};
 use crate::diagnostics::{CheckStatus, collect_diagnostics};
 use crate::i18n::text;
-use crate::model::Ae7State;
+use crate::model::{Ae7State, DriverFamily};
 use crate::settings::Lang;
 
 #[derive(Clone)]
@@ -15,13 +15,18 @@ pub struct MixerTabRefs {
     hdr: Label,
     lbl_front: Label,
     lbl_surr: Label,
+    lbl_side: Label,
     lbl_center: Label,
     lbl_lfe: Label,
     lbl_wuh: Label,
+    r_side: GtkBox,
+    r_wuh: GtkBox,
     front_sw: Switch,
     front_scale: Scale,
     surr_sw: Switch,
     surr_scale: Scale,
+    side_sw: Switch,
+    side_scale: Scale,
     center_sw: Switch,
     center_scale: Scale,
     lfe_sw: Switch,
@@ -69,6 +74,12 @@ pub fn build_mixer_tab(
         ControlOp::SurroundChMute,
         ControlOp::SurroundChVol,
     );
+    let (r_side, lbl_side, side_sw, side_scale) = make_channel_row(
+        &dispatch,
+        &syncing,
+        ControlOp::SideMute,
+        ControlOp::SideVol,
+    );
     let (r_center, lbl_center, center_sw, center_scale) = make_channel_row(
         &dispatch,
         &syncing,
@@ -90,6 +101,7 @@ pub fn build_mixer_tab(
 
     mixer_card.append(&r_front);
     mixer_card.append(&r_surr);
+    mixer_card.append(&r_side);
     mixer_card.append(&r_center);
     mixer_card.append(&r_lfe);
     mixer_card.append(&r_wuh);
@@ -150,13 +162,18 @@ pub fn build_mixer_tab(
         hdr,
         lbl_front,
         lbl_surr,
+        lbl_side,
         lbl_center,
         lbl_lfe,
         lbl_wuh,
+        r_side,
+        r_wuh,
         front_sw,
         front_scale,
         surr_sw,
         surr_scale,
+        side_sw,
+        side_scale,
         center_sw,
         center_scale,
         lfe_sw,
@@ -179,6 +196,7 @@ impl MixerTabRefs {
         self.hdr.set_text(t.mix_title);
         self.lbl_front.set_text(t.mix_front);
         self.lbl_surr.set_text(t.mix_surround);
+        self.lbl_side.set_text(t.mix_side);
         self.lbl_center.set_text(t.mix_center);
         self.lbl_lfe.set_text(t.mix_lfe);
         self.lbl_wuh.set_text(t.mix_wuh);
@@ -189,14 +207,33 @@ impl MixerTabRefs {
     }
 
     pub fn sync(&self, s: &Ae7State, raw: &[RawControlInfo], lang: Lang) {
+        self.r_side.set_visible(s.caps.has_side_channel);
+        self.r_wuh
+            .set_visible(s.driver_family == DriverFamily::Ca0132 && s.caps.has_capture);
+
+        self.front_scale.set_range(0.0, s.front_vol_max.max(1) as f64);
         self.front_sw.set_active(s.front_unmuted);
         self.front_scale.set_value(s.front_vol as f64);
+
+        self.surr_scale
+            .set_range(0.0, s.surround_ch_vol_max.max(1) as f64);
         self.surr_sw.set_active(s.surround_ch_unmuted);
         self.surr_scale.set_value(s.surround_ch_vol as f64);
+
+        self.side_scale.set_range(0.0, s.side_vol_max.max(1) as f64);
+        self.side_sw.set_active(s.side_unmuted);
+        self.side_scale.set_value(s.side_vol as f64);
+
+        self.center_scale
+            .set_range(0.0, s.center_vol_max.max(1) as f64);
         self.center_sw.set_active(s.center_unmuted);
         self.center_scale.set_value(s.center_vol as f64);
+
+        self.lfe_scale.set_range(0.0, s.lfe_vol_max.max(1) as f64);
         self.lfe_sw.set_active(s.lfe_unmuted);
         self.lfe_scale.set_value(s.lfe_vol as f64);
+
+        self.wuh_scale.set_range(0.0, s.wuh_vol_max.max(1) as f64);
         self.wuh_sw.set_active(s.wuh_unmuted);
         self.wuh_scale.set_value(s.wuh_vol as f64);
 

@@ -8,7 +8,7 @@ use gtk4::{
 
 use crate::alsa_backend::ControlOp;
 use crate::i18n::text;
-use crate::model::{Ae7State, MIC_BOOST_STEPS, VOICEFX_PRESETS};
+use crate::model::{Ae7State, DriverFamily, MIC_BOOST_STEPS, VOICEFX_PRESETS};
 use crate::settings::Lang;
 use crate::ui::tab_sbx::make_fx_slider_row;
 
@@ -18,12 +18,14 @@ pub struct RecordingTabRefs {
     sub: Label,
     infx_lbl: Label,
     infx_sw: Switch,
+    rec_banner: Label,
 
     lbl_src: Label,
     lbl_boost: Label,
     lbl_mute: Label,
     vol_title: Label,
     input_dd: DropDown,
+    input_cache: Rc<RefCell<Vec<String>>>,
     cap_unmute_sw: Switch,
     cap_vol_scale: Scale,
     cap_vol_lbl: Label,
@@ -97,6 +99,13 @@ pub fn build_recording_tab(
     header.append(&infx_lbl);
     header.append(&infx_sw);
     root.append(&header);
+
+    let rec_banner = Label::new(None);
+    rec_banner.set_halign(gtk4::Align::Start);
+    rec_banner.set_wrap(true);
+    rec_banner.add_css_class("sbx-banner-warn");
+    rec_banner.set_visible(false);
+    root.append(&rec_banner);
 
     // Input Source, Capture Volume & Boost
     let mic_card = GtkBox::new(Orientation::Vertical, 10);
@@ -330,11 +339,13 @@ pub fn build_recording_tab(
         sub,
         infx_lbl,
         infx_sw,
+        rec_banner,
         lbl_src,
         lbl_boost,
         lbl_mute,
         vol_title,
         input_dd,
+        input_cache: Rc::new(RefCell::new(Vec::new())),
         cap_unmute_sw,
         cap_vol_scale,
         cap_vol_lbl,
@@ -361,6 +372,29 @@ pub fn build_recording_tab(
 }
 
 impl RecordingTabRefs {
+    fn sync_banner_and_inputs(&self, s: &Ae7State, lang: Lang) {
+        let t = text(lang);
+        if !s.caps.has_capture {
+            self.rec_banner.set_text(t.rec_ae9_disabled_banner);
+            self.rec_banner.set_visible(true);
+        } else if !s.caps.has_crystalvoice {
+            self.rec_banner.set_text(t.rec_no_cv_banner);
+            self.rec_banner.set_visible(true);
+        } else {
+            self.rec_banner.set_visible(false);
+        }
+
+        let items: Vec<&str> = if !s.input_source_options.is_empty() {
+            s.input_source_options.iter().map(String::as_str).collect()
+        } else {
+            let input_count = if s.caps.has_front_mic { 3 } else { 2 };
+            t.input_sources[..input_count].to_vec()
+        };
+        super::sync_dropdown_options(&self.input_dd, &self.input_cache, &items, s.input_source);
+        self.input_dd
+            .set_sensitive(s.caps.has_capture && !items.is_empty());
+    }
+
     pub fn apply_lang(&self, lang: Lang, s: &Ae7State) {
         let t = text(lang);
         self.title.set_text(t.rec_title);
@@ -370,11 +404,7 @@ impl RecordingTabRefs {
         self.lbl_boost.set_text(t.rec_mic_boost);
         self.lbl_mute.set_text(t.rec_capture_en);
         self.vol_title.set_text(t.rec_capture_vol);
-        let input_count = if s.caps.has_front_mic { 3 } else { 2 };
-        self.input_dd
-            .set_model(Some(&StringList::new(&t.input_sources[..input_count])));
-        self.input_dd
-            .set_selected((s.input_source.min(input_count - 1)) as u32);
+        self.sync_banner_and_inputs(s, lang);
 
         self.nr_lbl.set_text(t.rec_nr);
         self.nr_desc.set_text(t.rec_nr_desc);
@@ -393,39 +423,44 @@ impl RecordingTabRefs {
 
     pub fn sync(&self, s: &Ae7State, lang: Lang) {
         let t = text(lang);
-        let input_count = if s.caps.has_front_mic { 3 } else { 2 };
-        let cur_count = self
-            .input_dd
-            .model()
-            .map(|m| m.n_items() as usize)
-            .unwrap_or(0);
-        if cur_count != input_count {
-            self.input_dd
-                .set_model(Some(&StringList::new(&t.input_sources[..input_count])));
-        }
-        self.input_dd
-            .set_selected((s.input_source.min(input_count - 1)) as u32);
+        let cap_ok = s.caps.has_capture;
+        let cv_ok = s.caps.has_crystalvoice;
+
+        self.sync_banner_and_inputs(s, lang);
+        self.boost_dd
+            .set_sensitive(cap_ok && s.driver_family != DriverFamily::UsbAudio);
         self.boost_dd.set_selected(s.mic_boost as u32);
+        self.cap_unmute_sw.set_sensitive(cap_ok);
         self.cap_unmute_sw.set_active(s.capture_unmuted);
+        self.cap_vol_scale.set_sensitive(cap_ok);
         self.cap_vol_scale
             .set_range(0.0, s.capture_vol_max.max(1) as f64);
         self.cap_vol_scale.set_value(s.capture_vol as f64);
         self.cap_vol_lbl.set_text(&format!("{}", s.capture_vol));
+
+        self.infx_sw.set_sensitive(cv_ok);
         self.infx_sw.set_active(s.in_fx_enabled);
+        self.nr_sw.set_sensitive(cv_ok);
         self.nr_sw.set_active(s.nr_on);
-        self.nr_scale.set_sensitive(s.caps.has_nr_level);
+        self.nr_scale.set_sensitive(cv_ok && s.caps.has_nr_level);
         self.nr_scale.set_value(s.nr_level as f64);
+        self.svm_sw.set_sensitive(cv_ok);
         self.svm_sw.set_active(s.mic_svm_on);
+        self.svm_scale.set_sensitive(cv_ok);
         self.svm_scale.set_value(s.mic_svm_level as f64);
+        self.vf_sw.set_sensitive(cv_ok);
         self.vf_sw.set_active(s.voice_focus_on);
+        self.vf_scale.set_sensitive(cv_ok);
         self.vf_scale.set_value(s.voice_focus_angle as f64);
-        self.aec_sw.set_sensitive(s.caps.has_echo_cancel);
+        self.aec_sw.set_sensitive(cv_ok && s.caps.has_echo_cancel);
         self.aec_sw.set_active(s.echo_cancel_on);
+        self.aec_hint.set_visible(cv_ok);
         self.aec_hint.set_text(if s.caps.has_echo_cancel {
             t.rec_aec_ok
         } else {
             t.rec_aec_disabled
         });
+        self.voicefx_dd.set_sensitive(cv_ok);
         self.voicefx_dd.set_selected(s.voicefx_preset as u32);
     }
 }

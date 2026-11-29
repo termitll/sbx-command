@@ -42,6 +42,7 @@ private:
     };
 
     struct MixerRowRefs {
+        QWidget* rowWidget = nullptr;
         QLabel* label = nullptr;
         QSlider* slider = nullptr;
         QLabel* value = nullptr;
@@ -135,6 +136,8 @@ private:
     QLabel* sbxTitle_ = nullptr;
     QLabel* sbxDesc_ = nullptr;
     QCheckBox* sbxMasterSw_ = nullptr;
+    QLabel* sbxBanner_ = nullptr;
+    QFrame* sbxProfCard_ = nullptr;
     QLabel* profHdr_ = nullptr;
     QGridLayout* profGrid_ = nullptr;
     QWidget* profGridHost_ = nullptr;
@@ -154,6 +157,7 @@ private:
     // EQ Tab
     QLabel* eqTitle_ = nullptr;
     QLabel* eqDesc_ = nullptr;
+    QLabel* eqBanner_ = nullptr;
     QComboBox* eqPresetCombo_ = nullptr;
     QPushButton* eqResetBtn_ = nullptr;
     QCheckBox* eqMasterSw_ = nullptr;
@@ -226,6 +230,7 @@ private:
     QLabel* recTitle_ = nullptr;
     QLabel* recDesc_ = nullptr;
     QCheckBox* recMasterSw_ = nullptr;
+    QLabel* recBanner_ = nullptr;
     QLabel* recLblSrc_ = nullptr;
     QLabel* recLblBoost_ = nullptr;
     QLabel* recLblCapEn_ = nullptr;
@@ -248,6 +253,7 @@ private:
     QLabel* mixHdr_ = nullptr;
     MixerRowRefs mixFront_{};
     MixerRowRefs mixSurround_{};
+    MixerRowRefs mixSide_{};
     MixerRowRefs mixCenter_{};
     MixerRowRefs mixLfe_{};
     MixerRowRefs mixWuh_{};

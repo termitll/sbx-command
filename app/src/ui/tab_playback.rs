@@ -60,6 +60,7 @@ pub struct PlaybackTabRefs {
     xover_lbl: Label,
     sub_lbl: Label,
     spk_cfg_dd: DropDown,
+    spk_cfg_cache: Rc<RefCell<Vec<String>>>,
     full_front_sw: Switch,
     full_rear_sw: Switch,
     bass_redir_sw: Switch,
@@ -444,6 +445,7 @@ pub fn build_playback_tab(
         xover_lbl,
         sub_lbl,
         spk_cfg_dd,
+        spk_cfg_cache: Rc::new(RefCell::new(Vec::new())),
         full_front_sw,
         full_rear_sw,
         bass_redir_sw,
@@ -474,7 +476,7 @@ impl PlaybackTabRefs {
         self.lbl_dac_filter.set_text(t.pb_dac_filter);
         self.dac_hint.set_text(t.pb_dac_missing);
         self.dac_hint
-            .set_visible(!s.caps.has_hp_gain && !s.caps.has_sound_filter);
+            .set_visible(s.caps.has_sbx_dsp && !s.caps.has_hp_gain && !s.caps.has_sound_filter);
         self.test_btn.set_label(t.pb_test_btn);
         self.test_status.set_text("");
 
@@ -520,8 +522,11 @@ impl PlaybackTabRefs {
 
     pub fn sync(&self, s: &Ae7State, lang: Lang) {
         let t = text(lang);
+        self.output_dd.set_sensitive(s.caps.has_output_select);
         self.output_dd.set_selected(s.output_target as u32);
+        self.auto_detect_sw.set_sensitive(s.caps.has_hp_auto_detect);
         self.auto_detect_sw.set_active(s.hp_auto_detect);
+        self.direct_mode_sw.set_sensitive(s.caps.has_direct_mode);
         self.direct_mode_sw.set_active(s.direct_mode);
         self.hp_gain_dd.set_sensitive(s.caps.has_hp_gain);
         self.hp_gain_dd.set_selected(s.headphone_gain as u32);
@@ -529,7 +534,7 @@ impl PlaybackTabRefs {
         self.filter_dd.set_selected(s.sound_filter as u32);
         self.dac_hint.set_text(t.pb_dac_missing);
         self.dac_hint
-            .set_visible(!s.caps.has_hp_gain && !s.caps.has_sound_filter);
+            .set_visible(s.caps.has_sbx_dsp && !s.caps.has_hp_gain && !s.caps.has_sound_filter);
 
         self.led_card.set_visible(s.caps.has_led_strip);
         self.led_count_scale.set_value(s.led_strip_count as f64);
@@ -542,10 +547,29 @@ impl PlaybackTabRefs {
             "#{:02X}{:02X}{:02X}",
             s.led_strip_rgb[0], s.led_strip_rgb[1], s.led_strip_rgb[2]
         ));
-        self.spk_cfg_dd.set_selected(s.speaker_cfg as u32);
+
+        let spk_opts: Vec<&str> = if !s.speaker_cfg_options.is_empty() {
+            s.speaker_cfg_options.iter().map(String::as_str).collect()
+        } else {
+            SPEAKER_CONFIGS.to_vec()
+        };
+        super::sync_dropdown_options(
+            &self.spk_cfg_dd,
+            &self.spk_cfg_cache,
+            &spk_opts,
+            s.speaker_cfg,
+        );
+        self.spk_cfg_dd
+            .set_sensitive(s.caps.has_speaker_cfg && !s.speaker_cfg_options.is_empty());
+
+        let bass_ok = s.caps.has_bass_redirection;
+        self.full_front_sw.set_sensitive(bass_ok);
         self.full_front_sw.set_active(s.full_range_front);
+        self.full_rear_sw.set_sensitive(bass_ok);
         self.full_rear_sw.set_active(s.full_range_rear);
+        self.bass_redir_sw.set_sensitive(bass_ok);
         self.bass_redir_sw.set_active(s.bass_redirection);
+        self.bass_xover_scale.set_sensitive(bass_ok);
         self.bass_xover_scale
             .set_value(s.bass_redirection_xover_step as f64);
         self.bass_xover_val

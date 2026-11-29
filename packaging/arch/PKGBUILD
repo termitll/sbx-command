@@ -1,8 +1,8 @@
 # Maintainer: Contributors <termitll@users.noreply.github.com>
 pkgname=sbx-command
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
-pkgdesc="Sound Blaster Command Control Center for Linux CA0132 (AE-7, AE-5 Plus, Z SE)"
+pkgdesc="Sound Blaster Control Center for Linux (AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2/Pro)"
 arch=('x86_64')
 url="https://github.com/termitll/soundblaster-ae7-command"
 license=('GPL-2.0-or-later')
@@ -60,13 +60,16 @@ package() {
 
   install -m 0755 scripts/diagnose-ae7.sh "$pkgdir/usr/lib/sbx-command/diagnose-ae7.sh"
   install -m 0755 scripts/fix-sound-now.sh "$pkgdir/usr/lib/sbx-command/fix-sound-now.sh"
+  install -m 0755 scripts/extract-ae9-overlay.sh "$pkgdir/usr/lib/sbx-command/extract-ae9-overlay.sh"
   ln -s ../lib/sbx-command/diagnose-ae7.sh "$pkgdir/usr/bin/sbx-diagnose"
   ln -s ../lib/sbx-command/fix-sound-now.sh "$pkgdir/usr/bin/sbx-fix-sound"
+  ln -s ../lib/sbx-command/extract-ae9-overlay.sh "$pkgdir/usr/bin/sbx-extract-ae9"
 
   install -m 0644 packaging/sbx-command.desktop "$pkgdir/usr/share/applications/sbx-command.desktop"
   install -m 0644 packaging/sbx-command.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/sbx-command.svg"
 
   install -m 0644 configs/wireplumber/51-ae7.conf "$pkgdir/usr/share/sbx-command/wireplumber/51-ae7.conf"
+  install -m 0644 configs/wireplumber/52-ae9-no-capture.conf "$pkgdir/usr/share/sbx-command/wireplumber/52-ae9-no-capture.conf"
   install -m 0644 configs/wireplumber/51-ae7.conf "$pkgdir/etc/wireplumber/wireplumber.conf.d/51-ae7.conf"
   install -m 0644 configs/modprobe.d/ae7-hda.conf "$pkgdir/usr/share/sbx-command/modprobe.d/ae7-hda.conf"
 
