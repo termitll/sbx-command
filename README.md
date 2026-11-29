@@ -12,7 +12,15 @@
 
 <br/>
 
-<img src="docs/screenshot.jpg" alt="sbx-command interface showing Sound Blaster AE-7 SBX Acoustic Engine" width="880" />
+<img src="docs/screenshot.jpg" alt="GNOME / GTK4 interface (sbx-command) showing Sound Blaster AE-7 SBX Acoustic Engine" width="860" />
+<br/>
+<sub><b>GNOME / GTK4 Edition (<code>sbx-command</code>)</b></sub>
+
+<br/><br/>
+
+<img src="docs/screenshot-kde.jpg" alt="KDE Plasma 6 / Qt 6 interface (sbx-command-kde) showing Sound Blaster AE-7 SBX Acoustic Engine" width="860" />
+<br/>
+<sub><b>KDE Plasma 6 / Qt 6 Edition (<code>sbx-command-kde</code>)</b></sub>
 
 </div>
 
@@ -150,7 +158,7 @@ cmake --build kde/build -j"$(nproc)"
 ## Repository Structure
 - `app/` — Rust (`sbx_core` library + C FFI + `gtk4` UI) source & unit tests
 - `kde/` — KDE Plasma 6 / Qt 6 (`Widgets`) frontend (`sbx-command-kde`) linking `libsbx_core.a`
-- `docs/` — interface screenshot (`docs/screenshot.jpg`)
+- `docs/` — UI screenshots (`docs/screenshot.jpg`, `docs/screenshot-kde.jpg`)
 - `kernel/patches/` — `0001-ca0132-ae7-sbc-controls.patch` for `ca0132.c` / `patch_ca0132.c`
 - `kernel/dkms/` — DKMS build & installer (`install-ae7-dkms.sh`)
 - `scripts/` — `diagnose-ae7.sh`, `fix-sound-now.sh`, and `extract-ae9-overlay.sh`
