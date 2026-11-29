@@ -110,8 +110,9 @@ private:
     QLabel* statusBadge_ = nullptr;
     QLabel* themeLbl_ = nullptr;
     QComboBox* themeCombo_ = nullptr;
-    QPushButton* btnEn_ = nullptr;
-    QPushButton* btnRu_ = nullptr;
+    QLabel* langLbl_ = nullptr;
+    QComboBox* langCombo_ = nullptr;
+    QStringList langCodes_;
 
     // Sidebar
     QLabel* brandTitle_ = nullptr;

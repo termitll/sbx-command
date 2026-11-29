@@ -1,12 +1,12 @@
 %global debug_package %{nil}
 
 Name:           sbx-command-kde
-Version:        0.3.0
+Version:        0.4.0
 Release:        1%{?distro_tag}%{!?distro_tag:%{?dist}}
 Summary:        Sound Blaster Control Center for KDE Plasma 6 (Qt 6 + ALSA)
 
 License:        GPL-2.0-or-later
-URL:            https://github.com/termitll/soundblaster-ae7-command
+URL:            https://github.com/termitll/SBCCCL
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  cargo
@@ -90,6 +90,8 @@ done
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/52-ae7-kde.conf
 
 %changelog
+* Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.4.0-1
+- Expand localization to all 13 Sound Blaster Command languages with dropdown selector and rename repository to SBCCCL
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.3.0-1
 - Add Sound Blaster AE-9 (verzic/sb-ae9 + overlay extractor), Audigy Fx V2 (ALC1220), and Audigy Fx Pro (USB ALC4082)
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.2.0-1

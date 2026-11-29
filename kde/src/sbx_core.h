@@ -24,6 +24,8 @@ char* sbx_core_save_profile_json(const SbxCoreHandle* handle, const char* name);
 char* sbx_core_load_settings_json(void);
 bool sbx_core_save_settings_json(const char* settings_json);
 char* sbx_core_i18n_json(const char* lang);
+char* sbx_core_languages_json(void);
+char* sbx_core_parse_lang(const char* lang);
 void sbx_core_string_free(char* ptr);
 
 #ifdef __cplusplus

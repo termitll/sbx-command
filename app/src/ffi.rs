@@ -51,15 +51,40 @@ fn cstr_opt(ptr: *const c_char) -> Option<String> {
 }
 
 fn parse_lang(ptr: *const c_char) -> Lang {
-    match cstr_opt(ptr)
-        .unwrap_or_default()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "ru" => Lang::Ru,
-        "en" => Lang::En,
-        _ => load_settings().lang,
-    }
+    cstr_opt(ptr)
+        .and_then(|s| Lang::parse(&s))
+        .unwrap_or_else(|| load_settings().lang)
+}
+
+#[derive(Serialize)]
+struct LangOption {
+    code: &'static str,
+    cli: &'static str,
+    label: &'static str,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sbx_core_languages_json() -> *mut c_char {
+    let items: Vec<LangOption> = Lang::ALL
+        .iter()
+        .map(|l| LangOption {
+            code: l.serde_code(),
+            cli: l.cli_code(),
+            label: l.display_name(),
+        })
+        .collect();
+    into_c_json(&items)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sbx_core_parse_lang(lang: *const c_char) -> *mut c_char {
+    let code = cstr_opt(lang)
+        .and_then(|s| Lang::parse(&s))
+        .map(|l| l.serde_code())
+        .unwrap_or("");
+    CString::new(code)
+        .unwrap_or_else(|_| CString::new("").expect("static CString"))
+        .into_raw()
 }
 
 fn into_c_json<T: Serialize>(value: &T) -> *mut c_char {
@@ -290,6 +315,18 @@ mod ffi_tests {
         let i18n_str = unsafe { CStr::from_ptr(i18n_ptr) }.to_string_lossy().into_owned();
         sbx_core_string_free(i18n_ptr);
         assert!(i18n_str.contains("Эквалайзер"));
+
+        let langs_ptr = sbx_core_languages_json();
+        let langs_str = unsafe { CStr::from_ptr(langs_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(langs_ptr);
+        assert!(langs_str.contains(r#""code":"ZhTw""#));
+        assert!(langs_str.contains(r#""label":"日本語""#));
+
+        let jp = CString::new("ja-JP").unwrap();
+        let parsed_ptr = sbx_core_parse_lang(jp.as_ptr());
+        let parsed_str = unsafe { CStr::from_ptr(parsed_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(parsed_ptr);
+        assert_eq!(parsed_str, "Ja");
 
         sbx_core_free(h);
     }

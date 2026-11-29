@@ -113,3 +113,12 @@ bool CoreBridge::saveSettings(const QString& theme, const QString& lang) {
     QByteArray json = QJsonDocument(obj).toJson(QJsonDocument::Compact);
     return sbx_core_save_settings_json(json.constData());
 }
+
+QJsonArray CoreBridge::supportedLanguages() {
+    return parseArray(takeCString(sbx_core_languages_json()));
+}
+
+QString CoreBridge::normalizeLangCode(const QString& input) {
+    QByteArray utf8 = input.toUtf8();
+    return takeCString(sbx_core_parse_lang(utf8.constData()));
+}

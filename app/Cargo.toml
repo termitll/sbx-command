@@ -1,6 +1,6 @@
 [package]
 name = "sbx-command"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Sound Blaster Command control center for AE-7, AE-5 Plus, AE-9, Z SE, Audigy Fx Pro, and Audigy Fx V2 on Linux (ALSA + GTK4 / Qt6 KDE)"
 license = "GPL-2.0-or-later"

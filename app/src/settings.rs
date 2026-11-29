@@ -35,10 +35,105 @@ impl ThemePreference {
     }
 }
 
+/// UI languages matching Creative Sound Blaster Command's shipped localization packs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Lang {
     En,
+    De,
+    Es,
+    Fr,
+    It,
+    ZhCn,
+    ZhTw,
+    Ja,
+    Ko,
+    Pl,
     Ru,
+    Nl,
+    PtBr,
+}
+
+impl Lang {
+    pub const ALL: [Self; 13] = [
+        Self::En,
+        Self::De,
+        Self::Es,
+        Self::Fr,
+        Self::It,
+        Self::ZhCn,
+        Self::ZhTw,
+        Self::Ja,
+        Self::Ko,
+        Self::Pl,
+        Self::Ru,
+        Self::Nl,
+        Self::PtBr,
+    ];
+
+    /// Returns `(cli_code, serde_code, native_display_label)`.
+    pub const fn meta(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::En => ("en", "En", "English"),
+            Self::De => ("de", "De", "Deutsch"),
+            Self::Es => ("es", "Es", "Español"),
+            Self::Fr => ("fr", "Fr", "Français"),
+            Self::It => ("it", "It", "Italiano"),
+            Self::ZhCn => ("zh-cn", "ZhCn", "简体中文"),
+            Self::ZhTw => ("zh-tw", "ZhTw", "繁體中文"),
+            Self::Ja => ("ja", "Ja", "日本語"),
+            Self::Ko => ("ko", "Ko", "한국어"),
+            Self::Pl => ("pl", "Pl", "Polski"),
+            Self::Ru => ("ru", "Ru", "Русский"),
+            Self::Nl => ("nl", "Nl", "Nederlands"),
+            Self::PtBr => ("pt-br", "PtBr", "Português"),
+        }
+    }
+
+    pub const fn cli_code(self) -> &'static str {
+        self.meta().0
+    }
+
+    pub const fn serde_code(self) -> &'static str {
+        self.meta().1
+    }
+
+    pub const fn display_name(self) -> &'static str {
+        self.meta().2
+    }
+
+    pub fn from_index(idx: usize) -> Self {
+        Self::ALL.get(idx).copied().unwrap_or(Self::En)
+    }
+
+    pub fn to_index(self) -> usize {
+        Self::ALL.iter().position(|&l| l == self).unwrap_or(0)
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw
+            .split(['.', '@'])
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase()
+            .replace('_', "-");
+        match trimmed.as_str() {
+            "en" | "en-us" | "en-gb" => Some(Self::En),
+            "de" | "de-de" | "de-at" | "de-ch" => Some(Self::De),
+            "es" | "es-es" | "es-mx" | "es-419" => Some(Self::Es),
+            "fr" | "fr-fr" | "fr-ca" => Some(Self::Fr),
+            "it" | "it-it" => Some(Self::It),
+            "zh-cn" | "zh-sg" | "zh-hans" | "zhcn" | "zh" => Some(Self::ZhCn),
+            "zh-tw" | "zh-hk" | "zh-mo" | "zh-hant" | "zhtw" => Some(Self::ZhTw),
+            "ja" | "ja-jp" | "jp" => Some(Self::Ja),
+            "ko" | "ko-kr" | "kr" => Some(Self::Ko),
+            "pl" | "pl-pl" => Some(Self::Pl),
+            "ru" | "ru-ru" => Some(Self::Ru),
+            "nl" | "nl-nl" | "nl-be" => Some(Self::Nl),
+            "pt-br" | "ptbr" | "pt" | "pt-pt" => Some(Self::PtBr),
+            _ => None,
+        }
+    }
 }
 
 impl Default for Lang {
@@ -80,12 +175,12 @@ pub fn save_settings(settings: &AppSettings) {
 pub fn detect_system_lang() -> Lang {
     for var in ["LC_ALL", "LC_MESSAGES", "LANG"] {
         if let Ok(val) = std::env::var(var) {
-            let low = val.to_ascii_lowercase();
-            if low.starts_with("ru") {
-                return Lang::Ru;
+            if let Some(parsed) = Lang::parse(&val) {
+                return parsed;
             }
-            if !low.is_empty() && low != "c" && low != "posix" {
-                return Lang::En;
+            let prefix = val.split(['_', '-', '.']).next().unwrap_or("");
+            if let Some(parsed) = Lang::parse(prefix) {
+                return parsed;
             }
         }
     }

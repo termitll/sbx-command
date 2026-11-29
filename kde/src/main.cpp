@@ -121,20 +121,25 @@ int main(int argc, char* argv[]) {
         } else if (arg == QLatin1String("--card") && i + 1 < argc) {
             preferredCard = QString::fromLocal8Bit(argv[++i]);
         } else if (arg == QLatin1String("--lang") && i + 1 < argc) {
-            QString l = QString::fromLocal8Bit(argv[++i]).toLower();
-            if (l == QLatin1String("ru") || l == QLatin1String("en")) {
-                forcedLang = l;
+            QString l = QString::fromLocal8Bit(argv[++i]);
+            QString parsed = CoreBridge::normalizeLangCode(l);
+            if (!parsed.isEmpty()) {
+                forcedLang = parsed;
+            } else {
+                std::cerr << "Unknown --lang '" << l.toStdString()
+                          << "' (expected: en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br)\n";
+                return 2;
             }
         } else if (arg == QLatin1String("--help") || arg == QLatin1String("-h")) {
             std::cout
                 << "sbx-command-kde — Sound Blaster Control Center (Rust Core + Qt 6 / KDE Plasma 6)\n"
-                << "Usage: sbx-command-kde [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang en|ru]\n\n"
+                << "Usage: sbx-command-kde [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang <code>]\n\n"
                 << "Options:\n"
                 << "  --card <id>           Target specific ALSA card index or name (e.g. Creative)\n"
                 << "  --demo                Run with hardware simulator backend\n"
                 << "  --demo-model <model>  Select simulated card: ae7, ae5, ae9, sbz, fxv2, fxpro (implies --demo)\n"
                 << "  --check               Run CLI diagnostics + profile check and exit\n"
-                << "  --lang en|ru          Override interface language\n";
+                << "  --lang <code>         Interface language: en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br\n";
             return 0;
         } else {
             std::cerr << "Unknown option: " << arg.toStdString() << "\n";

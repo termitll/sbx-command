@@ -1,10 +1,10 @@
 # Maintainer: Contributors <termitll@users.noreply.github.com>
 pkgname=sbx-command-kde
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="Sound Blaster Control Center for KDE Plasma 6 (AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2/Pro)"
 arch=('x86_64')
-url="https://github.com/termitll/soundblaster-ae7-command"
+url="https://github.com/termitll/SBCCCL"
 license=('GPL-2.0-or-later')
 depends=('alsa-lib' 'qt6-base' 'alsa-utils' 'pciutils')
 makedepends=('cargo' 'cmake' 'pkgconf')
@@ -17,14 +17,14 @@ optdepends=(
 backup=('etc/wireplumber/wireplumber.conf.d/52-ae7-kde.conf')
 options=('!lto' '!debug')
 install=sbx-command-kde.install
-source=("$pkgname-$pkgver.tar.gz::https://github.com/termitll/soundblaster-ae7-command/archive/refs/tags/v$pkgver.tar.gz")
+source=("$pkgname-$pkgver.tar.gz::https://github.com/termitll/SBCCCL/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 _srcdir() {
   if [[ -d "$srcdir/$pkgname-$pkgver" ]]; then
     printf '%s\n' "$srcdir/$pkgname-$pkgver"
   else
-    printf '%s\n' "$srcdir/soundblaster-ae7-command-$pkgver"
+    printf '%s\n' "$srcdir/SBCCCL-$pkgver"
   fi
 }
 

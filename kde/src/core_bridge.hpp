@@ -39,6 +39,8 @@ public:
 
     static QJsonObject loadSettings();
     static bool saveSettings(const QString& theme, const QString& lang);
+    static QJsonArray supportedLanguages();
+    static QString normalizeLangCode(const QString& input);
 
 private:
     static QString takeCString(char* ptr);

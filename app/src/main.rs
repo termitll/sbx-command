@@ -43,24 +43,27 @@ fn main() {
             }
             "--lang" => {
                 if let Some(l) = args.next() {
-                    forced_lang = match l.to_ascii_lowercase().as_str() {
-                        "ru" => Some(Lang::Ru),
-                        "en" => Some(Lang::En),
-                        _ => None,
-                    };
+                    if let Some(parsed) = Lang::parse(&l) {
+                        forced_lang = Some(parsed);
+                    } else {
+                        eprintln!(
+                            "Unknown --lang '{l}' (expected: en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br)"
+                        );
+                        std::process::exit(2);
+                    }
                 }
             }
             "--help" | "-h" => {
                 println!(
                     "sbx-command — Sound Blaster Control Center (Rust + ALSA + GTK4)\n\
-                     Usage: sbx-command [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang en|ru]\n\
+                     Usage: sbx-command [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang <code>]\n\
                      \n\
                      Options:\n\
                        --card <id>           Target specific ALSA card index or name (e.g. Creative)\n\
                        --demo                Run with hardware simulator backend\n\
                        --demo-model <model>  Select simulated card: ae7, ae5, ae9, sbz, fxv2, fxpro (implies --demo)\n\
                        --check               Run CLI diagnostics + profile check and exit\n\
-                       --lang en|ru          Override interface language"
+                       --lang <code>         Interface language: en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br"
                 );
                 return;
             }

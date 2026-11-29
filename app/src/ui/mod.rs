@@ -453,19 +453,19 @@ pub fn build_and_present(
     let theme_dd = DropDown::new(Some(StringList::new(&["System"])), gtk4::Expression::NONE);
     theme_dd.set_valign(gtk4::Align::Center);
 
-    let lang_box = GtkBox::new(Orientation::Horizontal, 3);
-    lang_box.set_valign(gtk4::Align::Center);
-    let btn_en = ToggleButton::with_label("EN");
-    btn_en.add_css_class("sbx-seg-btn");
-    let btn_ru = ToggleButton::with_label("RU");
-    btn_ru.add_css_class("sbx-seg-btn");
-    btn_ru.set_group(Some(&btn_en));
-    lang_box.append(&btn_en);
-    lang_box.append(&btn_ru);
+    let lang_lbl = Label::new(None);
+    lang_lbl.add_css_class("sbx-muted");
+    let lang_labels: Vec<&str> = Lang::ALL.iter().map(|l| l.display_name()).collect();
+    let lang_dd = DropDown::new(
+        Some(StringList::new(&lang_labels)),
+        gtk4::Expression::NONE,
+    );
+    lang_dd.set_valign(gtk4::Align::Center);
 
     controls_cluster.append(&theme_lbl);
     controls_cluster.append(&theme_dd);
-    controls_cluster.append(&lang_box);
+    controls_cluster.append(&lang_lbl);
+    controls_cluster.append(&lang_dd);
     header.pack_end(&controls_cluster);
     window.set_titlebar(Some(&header));
 
@@ -732,6 +732,7 @@ pub fn build_and_present(
         let status_lbl = status_lbl.clone();
         let theme_lbl = theme_lbl.clone();
         let theme_dd = theme_dd.clone();
+        let lang_lbl = lang_lbl.clone();
         let nav_sbx_lbl = nav_sbx_lbl.clone();
         let nav_eq_lbl = nav_eq_lbl.clone();
         let nav_pb_lbl = nav_pb_lbl.clone();
@@ -758,6 +759,7 @@ pub fn build_and_present(
             hdr_sub.set_text(t.app_subtitle);
             status_lbl.set_text(t.status_ready);
             theme_lbl.set_text(t.theme_label);
+            lang_lbl.set_text(t.lang_label);
 
             let theme_idx = settings_ref.borrow().theme.to_index() as u32;
             theme_dd.set_model(Some(&StringList::new(&[
@@ -909,40 +911,19 @@ pub fn build_and_present(
         let settings_ref = settings_ref.clone();
         let apply_lang_all = apply_lang_all.clone();
         let sync_all = sync_all.clone();
-        btn_en.connect_toggled(move |b| {
-            if !b.is_active() || *syncing.borrow() {
+        lang_dd.connect_selected_notify(move |dd| {
+            if *syncing.borrow() {
                 return;
             }
-            *lang_ref.borrow_mut() = Lang::En;
+            let next_lang = Lang::from_index(dd.selected() as usize);
+            *lang_ref.borrow_mut() = next_lang;
             {
                 let mut st = settings_ref.borrow_mut();
-                st.lang = Lang::En;
+                st.lang = next_lang;
                 save_settings(&st);
             }
             *syncing.borrow_mut() = true;
-            apply_lang_all(Lang::En);
-            *syncing.borrow_mut() = false;
-            sync_all();
-        });
-    }
-    {
-        let syncing = syncing.clone();
-        let lang_ref = lang_ref.clone();
-        let settings_ref = settings_ref.clone();
-        let apply_lang_all = apply_lang_all.clone();
-        let sync_all = sync_all.clone();
-        btn_ru.connect_toggled(move |b| {
-            if !b.is_active() || *syncing.borrow() {
-                return;
-            }
-            *lang_ref.borrow_mut() = Lang::Ru;
-            {
-                let mut st = settings_ref.borrow_mut();
-                st.lang = Lang::Ru;
-                save_settings(&st);
-            }
-            *syncing.borrow_mut() = true;
-            apply_lang_all(Lang::Ru);
+            apply_lang_all(next_lang);
             *syncing.borrow_mut() = false;
             sync_all();
         });
@@ -950,11 +931,7 @@ pub fn build_and_present(
 
     // Initialize UI language + state
     *syncing.borrow_mut() = true;
-    if *lang_ref.borrow() == Lang::Ru {
-        btn_ru.set_active(true);
-    } else {
-        btn_en.set_active(true);
-    }
+    lang_dd.set_selected(lang_ref.borrow().to_index() as u32);
     apply_lang_all(*lang_ref.borrow());
     *syncing.borrow_mut() = false;
 

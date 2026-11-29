@@ -82,9 +82,24 @@ mod tests {
         assert_eq!(ThemePreference::from_index(2), ThemePreference::Light);
         assert_eq!(ThemePreference::from_index(0), ThemePreference::System);
 
+        assert_eq!(Lang::ALL.len(), 13);
+        for (idx, &lang) in Lang::ALL.iter().enumerate() {
+            assert_eq!(Lang::from_index(idx), lang);
+            assert_eq!(lang.to_index(), idx);
+            let t = text(lang);
+            assert!(!t.lang_label.is_empty());
+            assert!(!t.nav_eq.is_empty());
+            assert!(!localize_profile_name(lang, "Music").is_empty());
+        }
+        assert_eq!(Lang::parse("de_DE.UTF-8"), Some(Lang::De));
+        assert_eq!(Lang::parse("zh-TW"), Some(Lang::ZhTw));
+        assert_eq!(Lang::parse("pt-br"), Some(Lang::PtBr));
+
         let en = text(Lang::En);
         let ru = text(Lang::Ru);
+        let ja = text(Lang::Ja);
         assert_ne!(en.nav_eq, ru.nav_eq);
+        assert_ne!(en.nav_eq, ja.nav_eq);
         assert_ne!(en.theme_system, ru.theme_system);
         assert_eq!(localize_profile_name(Lang::Ru, "Music"), "Музыка");
         assert_eq!(localize_profile_name(Lang::En, "Music"), "Music");

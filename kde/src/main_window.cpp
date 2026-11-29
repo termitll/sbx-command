@@ -251,11 +251,14 @@ MainWindow::MainWindow(const QString& preferredCard,
       systemPalette_(qApp->palette()) {
     QJsonObject settings = CoreBridge::loadSettings();
     themePref_ = settings.value(QStringLiteral("theme")).toString(QStringLiteral("System"));
-    langCode_ = settings.value(QStringLiteral("lang")).toString(QStringLiteral("En"));
+    QString rawLang = settings.value(QStringLiteral("lang")).toString(QStringLiteral("En"));
+    QString parsedSaved = CoreBridge::normalizeLangCode(rawLang);
+    langCode_ = parsedSaved.isEmpty() ? QStringLiteral("En") : parsedSaved;
     if (!forcedLang.isEmpty()) {
-        langCode_ = (forcedLang.compare(QStringLiteral("ru"), Qt::CaseInsensitive) == 0)
-                        ? QStringLiteral("Ru")
-                        : QStringLiteral("En");
+        QString parsedForced = CoreBridge::normalizeLangCode(forcedLang);
+        if (!parsedForced.isEmpty()) {
+            langCode_ = parsedForced;
+        }
     }
 
     resize(1060, 720);
@@ -348,31 +351,24 @@ QWidget* MainWindow::buildHeader() {
     row->addWidget(themeLbl_);
     row->addWidget(themeCombo_);
 
-    btnEn_ = new QPushButton(QStringLiteral("EN"));
-    btnRu_ = new QPushButton(QStringLiteral("RU"));
-    btnEn_->setCheckable(true);
-    btnRu_->setCheckable(true);
-    btnEn_->setProperty("sbxSeg", true);
-    btnRu_->setProperty("sbxSeg", true);
-    auto* langGroup = new QButtonGroup(this);
-    langGroup->addButton(btnEn_, 0);
-    langGroup->addButton(btnRu_, 1);
-
-    connect(btnEn_, &QPushButton::toggled, this, [this](bool on) {
-        if (!on || syncing_) return;
-        langCode_ = QStringLiteral("En");
-        CoreBridge::saveSettings(themePref_, langCode_);
-        applyLang(langCode_);
-    });
-    connect(btnRu_, &QPushButton::toggled, this, [this](bool on) {
-        if (!on || syncing_) return;
-        langCode_ = QStringLiteral("Ru");
+    langLbl_ = new QLabel();
+    langLbl_->setObjectName(QStringLiteral("sbxMuted"));
+    langCombo_ = new QComboBox();
+    const QJsonArray langs = CoreBridge::supportedLanguages();
+    for (const QJsonValue& val : langs) {
+        const QJsonObject obj = val.toObject();
+        langCodes_.append(obj.value(QStringLiteral("code")).toString());
+        langCombo_->addItem(obj.value(QStringLiteral("label")).toString());
+    }
+    connect(langCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
+        if (syncing_ || idx < 0 || idx >= langCodes_.size()) return;
+        langCode_ = langCodes_.at(idx);
         CoreBridge::saveSettings(themePref_, langCode_);
         applyLang(langCode_);
     });
 
-    row->addWidget(btnEn_);
-    row->addWidget(btnRu_);
+    row->addWidget(langLbl_);
+    row->addWidget(langCombo_);
     return frame;
 }
 
@@ -1379,15 +1375,18 @@ void MainWindow::applyTheme(const QString& themePref) {
 }
 
 void MainWindow::applyLang(const QString& langCode) {
-    langCode_ = langCode;
+    QString normalized = CoreBridge::normalizeLangCode(langCode);
+    langCode_ = normalized.isEmpty() ? QStringLiteral("En") : normalized;
     i18n_ = core_.i18n(langCode_);
     lastPayload_ = core_.statePayload();
     const QJsonObject s = lastPayload_.value(QStringLiteral("state")).toObject();
 
     {
-        QSignalBlocker bEn(btnEn_), bRu(btnRu_);
-        btnRu_->setChecked(langCode_ == QLatin1String("Ru"));
-        btnEn_->setChecked(langCode_ != QLatin1String("Ru"));
+        QSignalBlocker bLang(langCombo_);
+        const int langIdx = langCodes_.indexOf(langCode_);
+        if (langIdx >= 0) {
+            langCombo_->setCurrentIndex(langIdx);
+        }
     }
 
     const QString modelTitle =
@@ -1401,6 +1400,7 @@ void MainWindow::applyLang(const QString& langCode) {
     themeLbl_->setText(tStr("theme_label"));
     int tIdx = (themePref_ == QLatin1String("Dark")) ? 1 : (themePref_ == QLatin1String("Light") ? 2 : 0);
     setComboItems(themeCombo_, {tStr("theme_system"), tStr("theme_dark"), tStr("theme_light")}, tIdx);
+    langLbl_->setText(tStr("lang_label"));
 
     const std::array<const char*, 5> navKeys = {"nav_sbx", "nav_eq", "nav_playback", "nav_recording", "nav_mixer"};
     for (int i = 0; i < 5; ++i) {
