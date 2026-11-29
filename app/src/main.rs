@@ -7,7 +7,7 @@ use sbx_core::alsa_backend::{ControlOp, create_backend_with_demo_model};
 use sbx_core::diagnostics::{CheckStatus, collect_diagnostics};
 use sbx_core::model::CardModel;
 use sbx_core::profiles::load_all_profiles;
-use sbx_core::settings::{Lang, load_settings};
+use sbx_core::settings::{LangPreference, load_settings};
 pub use sbx_core::{alsa_backend, diagnostics, i18n, model, profiles, settings};
 
 fn main() {
@@ -15,7 +15,7 @@ fn main() {
     let mut force_demo = false;
     let mut demo_model = CardModel::Ae7;
     let mut headless_check = false;
-    let mut forced_lang: Option<Lang> = None;
+    let mut forced_lang: Option<LangPreference> = None;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -43,11 +43,11 @@ fn main() {
             }
             "--lang" => {
                 if let Some(l) = args.next() {
-                    if let Some(parsed) = Lang::parse(&l) {
+                    if let Some(parsed) = LangPreference::parse(&l) {
                         forced_lang = Some(parsed);
                     } else {
                         eprintln!(
-                            "Unknown --lang '{l}' (expected: en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br)"
+                            "Unknown --lang '{l}' (expected: system, en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br)"
                         );
                         std::process::exit(2);
                     }
@@ -55,7 +55,7 @@ fn main() {
             }
             "--help" | "-h" => {
                 println!(
-                    "sbx-command — Sound Blaster Control Center (Rust + ALSA + GTK4)\n\
+                    "sbx-command — Unofficial Sound Blaster Control Center (Rust + ALSA + GTK4)\n\
                      Usage: sbx-command [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang <code>]\n\
                      \n\
                      Options:\n\
@@ -63,7 +63,7 @@ fn main() {
                        --demo                Run with hardware simulator backend\n\
                        --demo-model <model>  Select simulated card: ae7, ae5, ae9, sbz, fxv2, fxpro (implies --demo)\n\
                        --check               Run CLI diagnostics + profile check and exit\n\
-                       --lang <code>         Interface language: en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br"
+                       --lang <code>         Interface language: system, en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br"
                 );
                 return;
             }
@@ -75,7 +75,7 @@ fn main() {
     }
 
     let app_settings = load_settings();
-    let lang = forced_lang.unwrap_or(app_settings.lang);
+    let lang = forced_lang.unwrap_or(app_settings.lang).resolve();
 
     if headless_check {
         let mut backend =

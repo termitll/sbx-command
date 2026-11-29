@@ -26,6 +26,7 @@ bool sbx_core_save_settings_json(const char* settings_json);
 char* sbx_core_i18n_json(const char* lang);
 char* sbx_core_languages_json(void);
 char* sbx_core_parse_lang(const char* lang);
+char* sbx_core_resolve_lang(const char* pref);
 void sbx_core_string_free(char* ptr);
 
 #ifdef __cplusplus

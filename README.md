@@ -1,14 +1,18 @@
 <div align="center">
 
-# SBCCCL — Sound Blaster Command Control Center for Linux (`sbx-command` / `sbx-command-kde`)
+# Unofficial Linux Control Center for Creative Sound Blaster
 
-**Native Linux Control Center for Creative Sound Blaster AE-7, AE-9 / AE-9 PE, AE-5 / AE-5 Plus / Pure Edition, Sound Blaster Z / Z SE, Audigy Fx V2, and Audigy Fx Pro (Ubuntu, Debian, Fedora, openSUSE, Arch)**
+**`sbx-command` (GTK4) & `sbx-command-kde` (KDE Plasma 6 / Qt 6) for Creative Sound Blaster AE-7, AE-9 / AE-9 PE, AE-5 / AE-5 Plus / Pure Edition, Sound Blaster Z / Z SE, Audigy Fx V2, and Audigy Fx Pro (Ubuntu, Debian, Fedora, openSUSE, Arch)**
 
 [![Rust](https://img.shields.io/badge/Rust-2024%20Edition-orange?logo=rust)](https://www.rust-lang.org/)
 [![GTK4](https://img.shields.io/badge/UI-GTK4-4A86CF?logo=gnome)](https://gtk.org/)
 [![KDE Plasma 6](https://img.shields.io/badge/KDE_Plasma_6-Qt_6-1D99F3?logo=kde)](https://kde.org/)
 [![ALSA](https://img.shields.io/badge/Audio-ALSA%20%2B%20CA0132%20%2B%20HDA%2FUSB-red)](https://www.alsa-project.org/)
 [![License: GPL-2.0+](https://img.shields.io/badge/License-GPL--2.0--or--later-blue.svg)](#license)
+
+<br/>
+
+<img src="docs/screenshot.jpg" alt="sbx-command interface showing Sound Blaster AE-7 SBX Acoustic Engine" width="880" />
 
 </div>
 
@@ -35,7 +39,7 @@ Sound Blaster desktop cards on Linux span **three hardware architectures**:
 - **Realtek HDA Codec (`snd_hda_codec_realtek`)**: **Sound Blaster Audigy Fx V2 (`SB1870`, ALC1220)** and classic **Audigy Fx (`SB1570`, ALC898)**.
 - **USB Audio Class (`snd_usb_audio`)**: **Sound Blaster Audigy Fx Pro (`SB1970`, PCIe-to-USB + Realtek ALC4082 `041e:32b7`)**.
 
-SBCCCL solves two problems across Ubuntu, Debian, Fedora, openSUSE, and Arch Linux:
+sbx-command solves two problems across Ubuntu, Debian, Fedora, openSUSE, and Arch Linux:
 1. **Fixes common "no sound" issues immediately**: jack auto-detect override, `Output Select` / `AE-9 Output` / `Auto-Mute Mode` routing, PipeWire/WirePlumber mixer-path reset prevention, `Master >= 80%` scaling rule, `ctefx.bin` + `ae9-dsp-output-overlay.bin` checks, and ASMedia/Tundra bridge diagnostics.
 2. **Replicates Windows Sound Blaster Command with honest hardware capability detection** across two native frontends sharing one Rust ALSA/DSP core (`sbx_core`):
    - **GTK4 (`sbx-command`)** for GNOME / standard desktop environments
@@ -67,7 +71,7 @@ SBCCCL solves two problems across Ubuntu, Debian, Fedora, openSUSE, and Arch Lin
 ## Key Features
 - **Modern Adaptive UI**:
   - **Theme Switcher**: `System` (follows GNOME/GTK or Plasma 6 Breeze dark/light setting by default), `Dark`, and `Light` modes — including a theme-aware 10-band frequency response plot.
-  - **All 13 Sound Blaster Command Languages**: Dropdown selector matching the Theme control supporting **English**, **Deutsch**, **Español**, **Français**, **Italiano**, **简体中文**, **繁體中文**, **日本語**, **한국어**, **Polski**, **Русский**, **Nederlands**, and **Português**, persisted in `~/.config/sbx-command/settings.json` (and configurable via `--lang <code>`).
+  - **System Language Auto-Detection & All 13 Sound Blaster Command Languages**: Dropdown selector matching the Theme control, starting with **System** (automatically detects the OS / Plasma 6 locale from `LC_ALL`, `LC_MESSAGES`, `LANGUAGE`, `LANG`, `plasma-localerc`, and `/etc/locale.conf` by default) followed by **English**, **Deutsch**, **Español**, **Français**, **Italiano**, **简体中文**, **繁體中文**, **日本語**, **한국어**, **Polski**, **Русский**, **Nederlands**, and **Português**, persisted in `~/.config/sbx-command/settings.json` (and configurable via `--lang system|<code>`).
   - **Capability Masking & Banners**: Unsupported tabs/controls per hardware architecture are cleanly disabled with clear guidance banners instead of non-functional sliders.
   - **AE-5 / AE-5 Plus RGB Lighting**: Adaptive LED Strip card (`1..=100` LEDs, R/G/B sliders, color presets) wired to ALSA `ElemIface::Card` `"AE-5 LED Strip"` and `"AE-5 LED Strip Count"`.
 - **SBX Acoustic Engine**: Master `OutFX` toggle, `Surround`, `Crystalizer`, `X-Bass`, `Smart Volume`, `Dialog+`, and custom JSON profiles (CA0132 cards).
@@ -78,31 +82,31 @@ SBCCCL solves two problems across Ubuntu, Debian, Fedora, openSUSE, and Arch Lin
   - Exposes `EQ Preamp Playback Volume`, `Direct Mode Playback Switch`, `FX: Noise Reduction Capture Volume`, `Bass Redirection Sub Gain Playback Volume`, and `Speaker Cal ...` on CA0132 cards.
 
 ## Quick Start (Packages in Releases or Local Build)
-Download prebuilt packages for **Ubuntu 26.04**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)**, and **Arch Linux** from [GitHub Releases](https://github.com/termitll/SBCCCL/releases/latest) — choose either **`sbx-command` (GTK4)** or **`sbx-command-kde` (KDE Plasma 6 / Qt 6)**:
+Download prebuilt packages for **Ubuntu 26.04**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)**, and **Arch Linux** from [GitHub Releases](https://github.com/termitll/sbx-command/releases/latest) — choose either **`sbx-command` (GTK4)** or **`sbx-command-kde` (KDE Plasma 6 / Qt 6)**:
 
 ```bash
 # --- KDE Plasma 6 (Qt 6, zero GTK dependencies) ---
 # Ubuntu 26.04 LTS / Debian 13 Trixie (amd64)
-sudo apt install ./sbx-command-kde_0.4.0-1+ubuntu26.04_amd64.deb
-sudo apt install ./sbx-command-kde_0.4.0-1+debian13_amd64.deb
+sudo apt install ./sbx-command-kde_0.5.0-1+ubuntu26.04_amd64.deb
+sudo apt install ./sbx-command-kde_0.5.0-1+debian13_amd64.deb
 
 # Fedora 45 (x86_64)
-sudo dnf install ./sbx-command-kde-0.4.0-1.fc45.x86_64.rpm
+sudo dnf install ./sbx-command-kde-0.5.0-1.fc45.x86_64.rpm
 
 # openSUSE Tumbleweed / Leap 16.0 (x86_64)
-sudo zypper --no-gpg-checks install ./sbx-command-kde-0.4.0-1.opensuse_tumbleweed.x86_64.rpm
-sudo zypper --no-gpg-checks install ./sbx-command-kde-0.4.0-1.opensuse_leap16.0.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.5.0-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.5.0-1.opensuse_leap16.0.x86_64.rpm
 
 # Arch Linux (x86_64)
-sudo pacman -U ./sbx-command-kde-0.4.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./sbx-command-kde-0.5.0-1-x86_64.pkg.tar.zst
 
 # --- GTK4 Edition (sbx-command) ---
-sudo apt install ./sbx-command_0.4.0-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
-sudo apt install ./sbx-command_0.4.0-1+debian13_amd64.deb          # Debian 13
-sudo dnf install ./sbx-command-0.4.0-1.fc45.x86_64.rpm             # Fedora 45
-sudo zypper --no-gpg-checks install ./sbx-command-0.4.0-1.opensuse_tumbleweed.x86_64.rpm
-sudo zypper --no-gpg-checks install ./sbx-command-0.4.0-1.opensuse_leap16.0.x86_64.rpm
-sudo pacman -U ./sbx-command-0.4.0-1-x86_64.pkg.tar.zst            # Arch Linux
+sudo apt install ./sbx-command_0.5.0-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
+sudo apt install ./sbx-command_0.5.0-1+debian13_amd64.deb          # Debian 13
+sudo dnf install ./sbx-command-0.5.0-1.fc45.x86_64.rpm             # Fedora 45
+sudo zypper --no-gpg-checks install ./sbx-command-0.5.0-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-0.5.0-1.opensuse_leap16.0.x86_64.rpm
+sudo pacman -U ./sbx-command-0.5.0-1-x86_64.pkg.tar.zst            # Arch Linux
 ```
 
 After installation:
@@ -120,11 +124,11 @@ sbx-extract-ae9 --exe ~/Downloads/AECMDMasterInstaller_3.4.92.00.exe
 sudo sbx-install-dkms    # or: sudo sbx-kde-install-dkms
 
 # 5. Launch GUI (or simulate any supported card / language offline)
-sbx-command-kde                              # KDE Plasma 6 (Qt 6)
-sbx-command                                  # GTK4
-sbx-command-kde --demo-model ae9             # Simulate AE-9 / AE-9 PE
-sbx-command-kde --demo-model fxv2 --lang ja  # Simulate Audigy Fx V2 in Japanese
-sbx-command-kde --demo-model fxpro           # Simulate Audigy Fx Pro (USB ALC4082)
+sbx-command-kde                                  # KDE Plasma 6 (Qt 6, System language)
+sbx-command                                      # GTK4 (System language)
+sbx-command-kde --demo-model ae9                 # Simulate AE-9 / AE-9 PE
+sbx-command-kde --demo-model fxv2 --lang ja      # Simulate Audigy Fx V2 in Japanese
+sbx-command-kde --demo-model fxpro --lang system # Simulate Audigy Fx Pro using OS locale
 ```
 
 ## Build Packages or Compile from Source
@@ -146,6 +150,7 @@ cmake --build kde/build -j"$(nproc)"
 ## Repository Structure
 - `app/` — Rust (`sbx_core` library + C FFI + `gtk4` UI) source & unit tests
 - `kde/` — KDE Plasma 6 / Qt 6 (`Widgets`) frontend (`sbx-command-kde`) linking `libsbx_core.a`
+- `docs/` — interface screenshot (`docs/screenshot.jpg`)
 - `kernel/patches/` — `0001-ca0132-ae7-sbc-controls.patch` for `ca0132.c` / `patch_ca0132.c`
 - `kernel/dkms/` — DKMS build & installer (`install-ae7-dkms.sh`)
 - `scripts/` — `diagnose-ae7.sh`, `fix-sound-now.sh`, and `extract-ae9-overlay.sh`

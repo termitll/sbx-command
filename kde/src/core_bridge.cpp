@@ -122,3 +122,8 @@ QString CoreBridge::normalizeLangCode(const QString& input) {
     QByteArray utf8 = input.toUtf8();
     return takeCString(sbx_core_parse_lang(utf8.constData()));
 }
+
+QString CoreBridge::resolveLangCode(const QString& pref) {
+    QByteArray utf8 = pref.toUtf8();
+    return takeCString(sbx_core_resolve_lang(utf8.constData()));
+}

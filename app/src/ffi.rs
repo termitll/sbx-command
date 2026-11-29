@@ -10,7 +10,7 @@ use crate::model::{
     VOICEFX_PRESETS, master_percent,
 };
 use crate::profiles::{load_all_profiles, save_custom_profile};
-use crate::settings::{AppSettings, Lang, load_settings, save_settings};
+use crate::settings::{AppSettings, Lang, LangPreference, load_settings, save_settings};
 
 /// Opaque backend handle owned by the KDE/Qt6 frontend via C FFI.
 pub struct SbxCoreHandle {
@@ -52,8 +52,9 @@ fn cstr_opt(ptr: *const c_char) -> Option<String> {
 
 fn parse_lang(ptr: *const c_char) -> Lang {
     cstr_opt(ptr)
-        .and_then(|s| Lang::parse(&s))
+        .and_then(|s| LangPreference::parse(&s))
         .unwrap_or_else(|| load_settings().lang)
+        .resolve()
 }
 
 #[derive(Serialize)]
@@ -65,25 +66,36 @@ struct LangOption {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_languages_json() -> *mut c_char {
-    let items: Vec<LangOption> = Lang::ALL
-        .iter()
-        .map(|l| LangOption {
-            code: l.serde_code(),
-            cli: l.cli_code(),
-            label: l.display_name(),
-        })
-        .collect();
+    let mut items = Vec::with_capacity(Lang::ALL.len() + 1);
+    items.push(LangOption {
+        code: "System",
+        cli: "system",
+        label: "System",
+    });
+    items.extend(Lang::ALL.iter().map(|l| LangOption {
+        code: l.serde_code(),
+        cli: l.cli_code(),
+        label: l.display_name(),
+    }));
     into_c_json(&items)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_parse_lang(lang: *const c_char) -> *mut c_char {
     let code = cstr_opt(lang)
-        .and_then(|s| Lang::parse(&s))
-        .map(|l| l.serde_code())
+        .and_then(|s| LangPreference::parse(&s))
+        .map(|p| p.serde_code())
         .unwrap_or("");
     CString::new(code)
         .unwrap_or_else(|_| CString::new("").expect("static CString"))
+        .into_raw()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sbx_core_resolve_lang(pref: *const c_char) -> *mut c_char {
+    let resolved = parse_lang(pref).serde_code();
+    CString::new(resolved)
+        .unwrap_or_else(|_| CString::new("En").expect("static CString"))
         .into_raw()
 }
 
@@ -319,6 +331,7 @@ mod ffi_tests {
         let langs_ptr = sbx_core_languages_json();
         let langs_str = unsafe { CStr::from_ptr(langs_ptr) }.to_string_lossy().into_owned();
         sbx_core_string_free(langs_ptr);
+        assert!(langs_str.contains(r#""code":"System""#));
         assert!(langs_str.contains(r#""code":"ZhTw""#));
         assert!(langs_str.contains(r#""label":"日本語""#));
 
@@ -327,6 +340,21 @@ mod ffi_tests {
         let parsed_str = unsafe { CStr::from_ptr(parsed_ptr) }.to_string_lossy().into_owned();
         sbx_core_string_free(parsed_ptr);
         assert_eq!(parsed_str, "Ja");
+
+        let sys = CString::new("system").unwrap();
+        let parsed_sys_ptr = sbx_core_parse_lang(sys.as_ptr());
+        let parsed_sys = unsafe { CStr::from_ptr(parsed_sys_ptr) }
+            .to_string_lossy()
+            .into_owned();
+        sbx_core_string_free(parsed_sys_ptr);
+        assert_eq!(parsed_sys, "System");
+
+        let resolved_ptr = sbx_core_resolve_lang(sys.as_ptr());
+        let resolved_str = unsafe { CStr::from_ptr(resolved_ptr) }
+            .to_string_lossy()
+            .into_owned();
+        sbx_core_string_free(resolved_ptr);
+        assert!(!resolved_str.is_empty());
 
         sbx_core_free(h);
     }

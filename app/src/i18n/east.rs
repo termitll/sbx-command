@@ -19,6 +19,7 @@ pub const RU: Text = Text {
     theme_dark: "Тёмная",
     theme_light: "Светлая",
     lang_label: "Язык",
+    lang_system: "Системный",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "Эквалайзер",
@@ -185,6 +186,7 @@ pub const PL: Text = Text {
     theme_dark: "Ciemny",
     theme_light: "Jasny",
     lang_label: "Język",
+    lang_system: "Systemowy",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "Korektor",
@@ -351,6 +353,7 @@ pub const JA: Text = Text {
     theme_dark: "ダーク",
     theme_light: "ライト",
     lang_label: "言語",
+    lang_system: "システム",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "イコライザー",
@@ -517,6 +520,7 @@ pub const KO: Text = Text {
     theme_dark: "다크",
     theme_light: "라이트",
     lang_label: "언어",
+    lang_system: "시스템",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "이퀄라이저",
@@ -683,6 +687,7 @@ pub const ZH_CN: Text = Text {
     theme_dark: "深色",
     theme_light: "浅色",
     lang_label: "语言",
+    lang_system: "跟随系统",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "均衡器",
@@ -849,6 +854,7 @@ pub const ZH_TW: Text = Text {
     theme_dark: "深色",
     theme_light: "淺色",
     lang_label: "語言",
+    lang_system: "系統",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "等化器",

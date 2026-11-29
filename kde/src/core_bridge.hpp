@@ -41,6 +41,7 @@ public:
     static bool saveSettings(const QString& theme, const QString& lang);
     static QJsonArray supportedLanguages();
     static QString normalizeLangCode(const QString& input);
+    static QString resolveLangCode(const QString& pref);
 
 private:
     static QString takeCString(char* ptr);

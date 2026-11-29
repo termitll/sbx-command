@@ -19,6 +19,7 @@ pub const EN: Text = Text {
     theme_dark: "Dark",
     theme_light: "Light",
     lang_label: "Language",
+    lang_system: "System",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "Equalizer",
@@ -188,6 +189,7 @@ pub const DE: Text = Text {
     theme_dark: "Dunkel",
     theme_light: "Hell",
     lang_label: "Sprache",
+    lang_system: "System",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "Equalizer",
@@ -354,6 +356,7 @@ pub const ES: Text = Text {
     theme_dark: "Oscuro",
     theme_light: "Claro",
     lang_label: "Idioma",
+    lang_system: "Sistema",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "Ecualizador",
@@ -520,6 +523,7 @@ pub const FR: Text = Text {
     theme_dark: "Sombre",
     theme_light: "Clair",
     lang_label: "Langue",
+    lang_system: "Système",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "Égaliseur",
@@ -686,6 +690,7 @@ pub const IT: Text = Text {
     theme_dark: "Scuro",
     theme_light: "Chiaro",
     lang_label: "Lingua",
+    lang_system: "Sistema",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "Equalizzatore",
@@ -852,6 +857,7 @@ pub const NL: Text = Text {
     theme_dark: "Donker",
     theme_light: "Licht",
     lang_label: "Taal",
+    lang_system: "Systeem",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "Equalizer",
@@ -1018,6 +1024,7 @@ pub const PT_BR: Text = Text {
     theme_dark: "Escuro",
     theme_light: "Claro",
     lang_label: "Idioma",
+    lang_system: "Sistema",
 
     nav_sbx: "SBX Acoustic Engine",
     nav_eq: "Equalizador",

@@ -127,19 +127,19 @@ int main(int argc, char* argv[]) {
                 forcedLang = parsed;
             } else {
                 std::cerr << "Unknown --lang '" << l.toStdString()
-                          << "' (expected: en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br)\n";
+                          << "' (expected: system, en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br)\n";
                 return 2;
             }
         } else if (arg == QLatin1String("--help") || arg == QLatin1String("-h")) {
             std::cout
-                << "sbx-command-kde — Sound Blaster Control Center (Rust Core + Qt 6 / KDE Plasma 6)\n"
+                << "sbx-command-kde — Unofficial Sound Blaster Control Center (Rust Core + Qt 6 / KDE Plasma 6)\n"
                 << "Usage: sbx-command-kde [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang <code>]\n\n"
                 << "Options:\n"
                 << "  --card <id>           Target specific ALSA card index or name (e.g. Creative)\n"
                 << "  --demo                Run with hardware simulator backend\n"
                 << "  --demo-model <model>  Select simulated card: ae7, ae5, ae9, sbz, fxv2, fxpro (implies --demo)\n"
                 << "  --check               Run CLI diagnostics + profile check and exit\n"
-                << "  --lang <code>         Interface language: en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br\n";
+                << "  --lang <code>         Interface language: system, en, de, es, fr, it, zh-cn, zh-tw, ja, ko, pl, ru, nl, pt-br\n";
             return 0;
         } else {
             std::cerr << "Unknown option: " << arg.toStdString() << "\n";

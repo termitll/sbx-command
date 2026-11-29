@@ -43,7 +43,7 @@ case "$VARIANT" in
     ;;
 esac
 
-PKG_VER="0.4.0"
+PKG_VER="0.5.0"
 PKG_REV="1"
 DISTRO_TAG=""
 if [[ -r /etc/os-release ]]; then
@@ -95,7 +95,7 @@ install -d -m 0755 "$ROOT/DEBIAN"
 cat > "$ROOT/usr/share/doc/$PKG_NAME/copyright" <<EOF
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: $PKG_NAME
-Source: https://github.com/termitll/SBCCCL
+Source: https://github.com/termitll/sbx-command
 
 Files: *
 Copyright: 2026 Contributors

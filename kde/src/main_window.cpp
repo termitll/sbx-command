@@ -251,15 +251,16 @@ MainWindow::MainWindow(const QString& preferredCard,
       systemPalette_(qApp->palette()) {
     QJsonObject settings = CoreBridge::loadSettings();
     themePref_ = settings.value(QStringLiteral("theme")).toString(QStringLiteral("System"));
-    QString rawLang = settings.value(QStringLiteral("lang")).toString(QStringLiteral("En"));
+    QString rawLang = settings.value(QStringLiteral("lang")).toString(QStringLiteral("System"));
     QString parsedSaved = CoreBridge::normalizeLangCode(rawLang);
-    langCode_ = parsedSaved.isEmpty() ? QStringLiteral("En") : parsedSaved;
+    langPref_ = parsedSaved.isEmpty() ? QStringLiteral("System") : parsedSaved;
     if (!forcedLang.isEmpty()) {
         QString parsedForced = CoreBridge::normalizeLangCode(forcedLang);
         if (!parsedForced.isEmpty()) {
-            langCode_ = parsedForced;
+            langPref_ = parsedForced;
         }
     }
+    langCode_ = CoreBridge::resolveLangCode(langPref_);
 
     resize(1060, 720);
     setMinimumSize(880, 620);
@@ -267,7 +268,7 @@ MainWindow::MainWindow(const QString& preferredCard,
     buildUi();
     i18n_ = core_.i18n(langCode_);
     applyTheme(themePref_);
-    applyLang(langCode_);
+    applyLang(langPref_);
 
     if (auto* hints = QGuiApplication::styleHints()) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -345,7 +346,7 @@ QWidget* MainWindow::buildHeader() {
         if (idx == 1) next = QStringLiteral("Dark");
         else if (idx == 2) next = QStringLiteral("Light");
         themePref_ = next;
-        CoreBridge::saveSettings(themePref_, langCode_);
+        CoreBridge::saveSettings(themePref_, langPref_);
         applyTheme(themePref_);
     });
     row->addWidget(themeLbl_);
@@ -362,9 +363,9 @@ QWidget* MainWindow::buildHeader() {
     }
     connect(langCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
         if (syncing_ || idx < 0 || idx >= langCodes_.size()) return;
-        langCode_ = langCodes_.at(idx);
-        CoreBridge::saveSettings(themePref_, langCode_);
-        applyLang(langCode_);
+        langPref_ = langCodes_.at(idx);
+        CoreBridge::saveSettings(themePref_, langPref_);
+        applyLang(langPref_);
     });
 
     row->addWidget(langLbl_);
@@ -1374,16 +1375,21 @@ void MainWindow::applyTheme(const QString& themePref) {
     syncUi();
 }
 
-void MainWindow::applyLang(const QString& langCode) {
-    QString normalized = CoreBridge::normalizeLangCode(langCode);
-    langCode_ = normalized.isEmpty() ? QStringLiteral("En") : normalized;
+void MainWindow::applyLang(const QString& langPref) {
+    QString normalized = CoreBridge::normalizeLangCode(langPref);
+    langPref_ = normalized.isEmpty() ? QStringLiteral("System") : normalized;
+    langCode_ = CoreBridge::resolveLangCode(langPref_);
     i18n_ = core_.i18n(langCode_);
     lastPayload_ = core_.statePayload();
     const QJsonObject s = lastPayload_.value(QStringLiteral("state")).toObject();
 
     {
         QSignalBlocker bLang(langCombo_);
-        const int langIdx = langCodes_.indexOf(langCode_);
+        if (langCombo_->count() > 0 && !langCodes_.isEmpty() &&
+            langCodes_.at(0) == QLatin1String("System")) {
+            langCombo_->setItemText(0, tStr("lang_system"));
+        }
+        const int langIdx = langCodes_.indexOf(langPref_);
         if (langIdx >= 0) {
             langCombo_->setCurrentIndex(langIdx);
         }

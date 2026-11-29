@@ -96,6 +96,7 @@ private:
 
     CoreBridge core_;
     QString themePref_ = QStringLiteral("System");
+    QString langPref_ = QStringLiteral("System");
     QString langCode_ = QStringLiteral("En");
     bool isDark_ = true;
     bool syncing_ = false;

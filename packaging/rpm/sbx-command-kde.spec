@@ -1,12 +1,12 @@
 %global debug_package %{nil}
 
 Name:           sbx-command-kde
-Version:        0.4.0
+Version:        0.5.0
 Release:        1%{?distro_tag}%{!?distro_tag:%{?dist}}
 Summary:        Sound Blaster Control Center for KDE Plasma 6 (Qt 6 + ALSA)
 
 License:        GPL-2.0-or-later
-URL:            https://github.com/termitll/SBCCCL
+URL:            https://github.com/termitll/sbx-command
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  cargo
@@ -90,6 +90,8 @@ done
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/52-ae7-kde.conf
 
 %changelog
+* Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.5.0-1
+- Add System language auto-detection option in Language dropdown and rename repository to sbx-command
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.4.0-1
 - Expand localization to all 13 Sound Blaster Command languages with dropdown selector and rename repository to SBCCCL
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.3.0-1

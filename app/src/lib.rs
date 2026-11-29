@@ -15,7 +15,7 @@ mod tests {
         Ae7State, CardModel, DriverFamily, alsa_eq_raw_to_db, db_to_alsa_eq_raw, master_percent,
     };
     use crate::profiles::{builtin_profiles, eq_preset_bands_db};
-    use crate::settings::{Lang, ThemePreference, resolve_is_dark};
+    use crate::settings::{Lang, LangPreference, ThemePreference, resolve_is_dark};
 
     #[test]
     fn eq_db_conversion_roundtrip() {
@@ -82,12 +82,23 @@ mod tests {
         assert_eq!(ThemePreference::from_index(2), ThemePreference::Light);
         assert_eq!(ThemePreference::from_index(0), ThemePreference::System);
 
+        assert_eq!(LangPreference::default(), LangPreference::System);
+        assert_eq!(LangPreference::parse("system"), Some(LangPreference::System));
+        assert_eq!(LangPreference::parse("zh-TW"), Some(LangPreference::ZhTw));
+        assert_eq!(LangPreference::System.to_index(), 0);
+        assert_eq!(LangPreference::from_index(0), LangPreference::System);
+
         assert_eq!(Lang::ALL.len(), 13);
         for (idx, &lang) in Lang::ALL.iter().enumerate() {
             assert_eq!(Lang::from_index(idx), lang);
             assert_eq!(lang.to_index(), idx);
+            let pref = LangPreference::from_lang(lang);
+            assert_eq!(pref.to_index(), idx + 1);
+            assert_eq!(LangPreference::from_index(idx + 1), pref);
+            assert_eq!(pref.resolve(), lang);
             let t = text(lang);
             assert!(!t.lang_label.is_empty());
+            assert!(!t.lang_system.is_empty());
             assert!(!t.nav_eq.is_empty());
             assert!(!localize_profile_name(lang, "Music").is_empty());
         }

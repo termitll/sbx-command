@@ -25,6 +25,7 @@ pub struct Text {
     pub theme_dark: &'static str,
     pub theme_light: &'static str,
     pub lang_label: &'static str,
+    pub lang_system: &'static str,
 
     pub nav_sbx: &'static str,
     pub nav_eq: &'static str,

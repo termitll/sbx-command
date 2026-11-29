@@ -18,7 +18,8 @@ use crate::alsa_backend::{AudioBackend, ControlOp, RawControlInfo, create_backen
 use crate::i18n::text;
 use crate::model::{Ae7State, CardModel, DriverFamily, SbxProfile, master_percent};
 use crate::settings::{
-    AppSettings, Lang, ThemePreference, load_settings, resolve_is_dark, save_settings,
+    AppSettings, Lang, LangPreference, ThemePreference, load_settings, resolve_is_dark,
+    save_settings,
 };
 use crate::ui::tab_eq::build_eq_tab;
 use crate::ui::tab_mixer::build_mixer_tab;
@@ -399,7 +400,7 @@ pub fn build_and_present(
     preferred_card: Option<String>,
     force_demo: bool,
     demo_model: CardModel,
-    forced_lang: Option<Lang>,
+    forced_lang: Option<LangPreference>,
 ) {
     let mut initial_settings = load_settings();
     if let Some(l) = forced_lang {
@@ -407,7 +408,8 @@ pub fn build_and_present(
     }
     let settings_ref = Rc::new(RefCell::new(initial_settings.clone()));
     let is_dark = Rc::new(RefCell::new(resolve_is_dark(initial_settings.theme)));
-    let lang_ref = Rc::new(RefCell::new(initial_settings.lang));
+    let lang_pref_ref = Rc::new(RefCell::new(initial_settings.lang));
+    let lang_ref = Rc::new(RefCell::new(initial_settings.lang.resolve()));
 
     let css_provider = CssProvider::new();
     apply_css_theme(&css_provider, initial_settings.theme, &is_dark);
@@ -455,11 +457,7 @@ pub fn build_and_present(
 
     let lang_lbl = Label::new(None);
     lang_lbl.add_css_class("sbx-muted");
-    let lang_labels: Vec<&str> = Lang::ALL.iter().map(|l| l.display_name()).collect();
-    let lang_dd = DropDown::new(
-        Some(StringList::new(&lang_labels)),
-        gtk4::Expression::NONE,
-    );
+    let lang_dd = DropDown::new(Some(StringList::new(&["System"])), gtk4::Expression::NONE);
     lang_dd.set_valign(gtk4::Align::Center);
 
     controls_cluster.append(&theme_lbl);
@@ -733,6 +731,8 @@ pub fn build_and_present(
         let theme_lbl = theme_lbl.clone();
         let theme_dd = theme_dd.clone();
         let lang_lbl = lang_lbl.clone();
+        let lang_dd = lang_dd.clone();
+        let lang_pref_ref = lang_pref_ref.clone();
         let nav_sbx_lbl = nav_sbx_lbl.clone();
         let nav_eq_lbl = nav_eq_lbl.clone();
         let nav_pb_lbl = nav_pb_lbl.clone();
@@ -768,6 +768,12 @@ pub fn build_and_present(
                 t.theme_light,
             ])));
             theme_dd.set_selected(theme_idx);
+
+            let mut lang_items: Vec<&str> = Vec::with_capacity(Lang::ALL.len() + 1);
+            lang_items.push(t.lang_system);
+            lang_items.extend(Lang::ALL.iter().map(|l| l.display_name()));
+            lang_dd.set_model(Some(&StringList::new(&lang_items)));
+            lang_dd.set_selected(lang_pref_ref.borrow().to_index() as u32);
 
             nav_sbx_lbl.set_text(t.nav_sbx);
             nav_eq_lbl.set_text(t.nav_eq);
@@ -907,6 +913,7 @@ pub fn build_and_present(
     // Wire Language Switcher
     {
         let syncing = syncing.clone();
+        let lang_pref_ref = lang_pref_ref.clone();
         let lang_ref = lang_ref.clone();
         let settings_ref = settings_ref.clone();
         let apply_lang_all = apply_lang_all.clone();
@@ -915,15 +922,17 @@ pub fn build_and_present(
             if *syncing.borrow() {
                 return;
             }
-            let next_lang = Lang::from_index(dd.selected() as usize);
-            *lang_ref.borrow_mut() = next_lang;
+            let pref = LangPreference::from_index(dd.selected() as usize);
+            let resolved = pref.resolve();
+            *lang_pref_ref.borrow_mut() = pref;
+            *lang_ref.borrow_mut() = resolved;
             {
                 let mut st = settings_ref.borrow_mut();
-                st.lang = next_lang;
+                st.lang = pref;
                 save_settings(&st);
             }
             *syncing.borrow_mut() = true;
-            apply_lang_all(next_lang);
+            apply_lang_all(resolved);
             *syncing.borrow_mut() = false;
             sync_all();
         });
@@ -931,7 +940,6 @@ pub fn build_and_present(
 
     // Initialize UI language + state
     *syncing.borrow_mut() = true;
-    lang_dd.set_selected(lang_ref.borrow().to_index() as u32);
     apply_lang_all(*lang_ref.borrow());
     *syncing.borrow_mut() = false;
 

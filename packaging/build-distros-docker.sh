@@ -90,10 +90,11 @@ build_debian() {
     -e DEBIAN_FRONTEND=noninteractive \
     -e PKG_VARIANT="$VARIANT" \
     debian:stable bash -euo pipefail -c '
+      echo '\''Acquire::ForceIPv4 "true";'\'' > /etc/apt/apt.conf.d/99force-ipv4
       if ! apt-get update -qq 2>/tmp/apt.err; then
         if grep -q "Not live until" /tmp/apt.err && ! grep -qvE "^(W:|E:|Err:|Get:|Hit:|Sub-process|Reading)" /tmp/apt.err; then
-          echo "[!] Host clock lags Debian security InRelease timestamp; excluding stable-security stanza while keeping signed stable/updates..."
-          awk -v RS= '\''!/debian-security/{printf "%s\n\n", $0}'\'' /etc/apt/sources.list.d/debian.sources > /tmp/debian.sources
+          echo "[!] Host clock lags Debian updates/security InRelease timestamp; using OpenPGP-signed stable suite only..."
+          awk -v RS= '\''!/debian-security/{gsub(/Suites: stable stable-updates/, "Suites: stable"); printf "%s\n\n", $0}'\'' /etc/apt/sources.list.d/debian.sources > /tmp/debian.sources
           mv /tmp/debian.sources /etc/apt/sources.list.d/debian.sources
           apt-get update -qq
         else
