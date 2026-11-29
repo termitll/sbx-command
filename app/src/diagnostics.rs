@@ -4,7 +4,7 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::i18n;
-use crate::model::{Ae7State, master_percent};
+use crate::model::{Ae7State, CardModel, master_percent};
 use crate::settings::Lang;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -40,15 +40,16 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
         items.push(DiagnosticItem {
             status: CheckStatus::Info,
             title: t.diag_hw_title.to_string(),
-            detail: t.diag_hw_demo.to_string(),
+            detail: format!("{} ({})", t.diag_hw_demo, state.model_title),
         });
     } else {
         items.push(DiagnosticItem {
             status: CheckStatus::Ok,
             title: t.diag_hw_title.to_string(),
             detail: format!(
-                "{} {} (hw:{})",
+                "{} {} — {} (hw:{})",
                 t.diag_hw_live,
+                state.model_title,
                 state.backend_label,
                 state.card_index.unwrap_or(0)
             ),
@@ -63,7 +64,7 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
                     pct
                 ),
                 Lang::En => format!(
-                    "Master is {} at {}%. CA0132 scales DAC+DSP simultaneously: <=60% is near silent on AE-7. Raise Master >= 80%.",
+                    "Master is {} at {}%. CA0132 scales DAC+DSP simultaneously: <=60% is near silent. Raise Master >= 80%.",
                     if state.master_unmuted { "unmuted" } else { "MUTED" },
                     pct
                 ),
@@ -99,6 +100,8 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
         "/lib/firmware/ctefx-desktop.bin.zst",
         "/usr/lib/firmware/ctefx.bin",
         "/usr/lib/firmware/ctefx.bin.zst",
+        "/usr/lib/firmware/ctefx-desktop.bin",
+        "/usr/lib/firmware/ctefx-desktop.bin.zst",
     ];
     let found_fw: Vec<&str> = fw_paths
         .iter()
@@ -116,10 +119,15 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
             Lang::Ru => "Найдено:",
             Lang::En => "Found:",
         };
+        let fw_note = match (state.card_model, lang) {
+            (CardModel::Ae5 | CardModel::Sbz, Lang::Ru) => " (ожидается ctefx-desktop.bin или ctefx.bin)",
+            (CardModel::Ae5 | CardModel::Sbz, Lang::En) => " (uses ctefx-desktop.bin with ctefx.bin fallback)",
+            _ => "",
+        };
         items.push(DiagnosticItem {
             status: CheckStatus::Ok,
             title: t.diag_fw_title.to_string(),
-            detail: format!("{prefix} {}", found_fw.join(", ")),
+            detail: format!("{prefix} {}{fw_note}", found_fw.join(", ")),
         });
     }
 

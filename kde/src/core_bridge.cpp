@@ -3,10 +3,12 @@
 #include <QByteArray>
 #include <QJsonDocument>
 
-CoreBridge::CoreBridge(const QString& preferredCard, bool forceDemo) {
+CoreBridge::CoreBridge(const QString& preferredCard, bool forceDemo, const QString& demoModel) {
     QByteArray cardUtf8 = preferredCard.toUtf8();
+    QByteArray modelUtf8 = demoModel.toUtf8();
     const char* cardPtr = preferredCard.isEmpty() ? nullptr : cardUtf8.constData();
-    handle_ = sbx_core_new(cardPtr, forceDemo);
+    const char* modelPtr = demoModel.isEmpty() ? nullptr : modelUtf8.constData();
+    handle_ = sbx_core_new_with_model(cardPtr, forceDemo, modelPtr);
 }
 
 CoreBridge::~CoreBridge() {
@@ -80,6 +82,14 @@ OpOutcome CoreBridge::applyOpPair(const QString& opName, int index, qint64 value
     arr.append(index);
     arr.append(value);
     return applyOp(opName, arr);
+}
+
+OpOutcome CoreBridge::applyLedRgb(int r, int g, int b) {
+    QJsonArray arr;
+    arr.append(qBound(0, r, 255));
+    arr.append(qBound(0, g, 255));
+    arr.append(qBound(0, b, 255));
+    return applyOp(QStringLiteral("LedStripColor"), arr);
 }
 
 OpOutcome CoreBridge::applyProfile(const QJsonObject& profile) {

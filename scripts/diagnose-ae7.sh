@@ -2,7 +2,7 @@
 set -euo pipefail
 
 echo "=========================================="
-echo " Sound Blaster AE-7 Linux Diagnostics"
+echo " Sound Blaster CA0132 Linux Diagnostics"
 echo "=========================================="
 echo "Kernel: $(uname -r)"
 if grep -qi microsoft /proc/version 2>/dev/null; then
@@ -43,7 +43,7 @@ fi
 echo
 echo "--- 3. CA0132 DSP Firmware Check ---"
 FW_FOUND=0
-for fw in /lib/firmware/ctefx.bin /lib/firmware/ctefx.bin.zst /lib/firmware/ctefx-desktop.bin /lib/firmware/ctefx-desktop.bin.zst /usr/lib/firmware/ctefx.bin /usr/lib/firmware/ctefx.bin.zst; do
+for fw in /lib/firmware/ctefx.bin /lib/firmware/ctefx.bin.zst /lib/firmware/ctefx-desktop.bin /lib/firmware/ctefx-desktop.bin.zst /usr/lib/firmware/ctefx.bin /usr/lib/firmware/ctefx.bin.zst /usr/lib/firmware/ctefx-desktop.bin /usr/lib/firmware/ctefx-desktop.bin.zst; do
   if [[ -e "$fw" ]]; then
     echo "[OK] Found firmware: $fw"
     FW_FOUND=1
@@ -64,14 +64,18 @@ else
 fi
 
 if command -v amixer >/dev/null 2>&1 && [[ -r /proc/asound/cards ]]; then
-  CARD_ID="$(awk '/Creative|CA0132|AE-7/{print $1; exit}' /proc/asound/cards || true)"
+  CARD_ID="$(awk '/Creative|CA0132|AE-7|AE-5|Blaster Z/{print $1; exit}' /proc/asound/cards || true)"
   if [[ -n "$CARD_ID" ]]; then
     echo
-    echo "--- 5. Key AE-7 ALSA Controls (card $CARD_ID) ---"
-    for ctl in "Master Playback Volume" "Master Playback Switch" "HP/Speaker Auto Detect Playback Switch" "Output Select" "AE-5: Headphone Gain" "Enable OutFX Playback Switch" "Direct Mode Playback Switch" "FX: Equalizer Preamp Playback Volume"; do
+    echo "--- 5. Key CA0132 ALSA Controls (card $CARD_ID) ---"
+    for ctl in "Master Playback Volume" "Master Playback Switch" "HP/Speaker Auto Detect Playback Switch" "Output Select" "AE-7: Headphone Gain" "AE-5: Headphone Gain" "Input Source" "Enable OutFX Playback Switch" "Direct Mode Playback Switch" "FX: Equalizer Preamp Playback Volume"; do
       val="$(amixer -c "$CARD_ID" cget "name='$ctl'" 2>/dev/null | grep -E ": values=|Item #" || echo "NOT EXPOSED")"
       printf "  %-42s -> %s\n" "$ctl" "$val"
     done
+    led_cnt="$(amixer -c "$CARD_ID" cget "iface=CARD,name='AE-5 LED Strip Count'" 2>/dev/null | grep -E ": values=" || true)"
+    if [[ -n "$led_cnt" ]]; then
+      printf "  %-42s -> %s\n" "AE-5 LED Strip Count" "$led_cnt"
+    fi
   fi
 fi
 

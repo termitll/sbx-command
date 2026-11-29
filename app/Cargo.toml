@@ -1,8 +1,8 @@
 [package]
 name = "sbx-command"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-description = "Sound Blaster Command replacement for Creative Sound Blaster AE-7 on Linux (ALSA CA0132 + GTK4 / Qt6 KDE)"
+description = "Sound Blaster Command replacement for Creative Sound Blaster AE-7, AE-5 Plus, and Z SE on Linux (ALSA CA0132 + GTK4 / Qt6 KDE)"
 license = "GPL-2.0-or-later"
 
 [lib]

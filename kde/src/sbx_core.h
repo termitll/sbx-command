@@ -9,6 +9,8 @@ extern "C" {
 typedef struct SbxCoreHandle SbxCoreHandle;
 
 SbxCoreHandle* sbx_core_new(const char* preferred_card, bool force_demo);
+SbxCoreHandle* sbx_core_new_with_model(
+    const char* preferred_card, bool force_demo, const char* demo_model);
 void sbx_core_free(SbxCoreHandle* handle);
 void sbx_core_rescan(SbxCoreHandle* handle);
 

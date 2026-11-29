@@ -14,9 +14,9 @@ use gtk4::{
     Image, Label, Orientation, Scale, Stack, StringList, Switch, ToggleButton, gdk,
 };
 
-use crate::alsa_backend::{AudioBackend, ControlOp, RawControlInfo, create_backend};
+use crate::alsa_backend::{AudioBackend, ControlOp, RawControlInfo, create_backend_with_demo_model};
 use crate::i18n::text;
-use crate::model::{Ae7State, SbxProfile, master_percent};
+use crate::model::{Ae7State, CardModel, SbxProfile, master_percent};
 use crate::settings::{
     AppSettings, Lang, ThemePreference, load_settings, resolve_is_dark, save_settings,
 };
@@ -380,6 +380,7 @@ pub fn build_and_present(
     app: &Application,
     preferred_card: Option<String>,
     force_demo: bool,
+    demo_model: CardModel,
     forced_lang: Option<Lang>,
 ) {
     let mut initial_settings = load_settings();
@@ -400,8 +401,9 @@ pub fn build_and_present(
         );
     }
 
-    let backend: Rc<RefCell<Box<dyn AudioBackend>>> =
-        Rc::new(RefCell::new(create_backend(preferred_card.as_deref(), force_demo)));
+    let backend: Rc<RefCell<Box<dyn AudioBackend>>> = Rc::new(RefCell::new(
+        create_backend_with_demo_model(preferred_card.as_deref(), force_demo, demo_model),
+    ));
     let state_ref: Rc<RefCell<Ae7State>> =
         Rc::new(RefCell::new(backend.borrow().state().clone()));
     let syncing = Rc::new(RefCell::new(false));
@@ -462,7 +464,9 @@ pub fn build_and_present(
     brand_card.add_css_class("sbx-brand-card");
     let brand_top = GtkBox::new(Orientation::Horizontal, 8);
     let card_icon = Image::from_icon_name("audio-card-symbolic");
-    let brand_title = Label::new(Some("SOUND BLASTER AE-7"));
+    let brand_title = Label::new(Some("SOUND BLASTER"));
+    brand_title.set_wrap(true);
+    brand_title.set_halign(gtk4::Align::Start);
     brand_title.add_css_class("sbx-brand-title");
     brand_top.append(&card_icon);
     brand_top.append(&brand_title);
@@ -563,7 +567,8 @@ pub fn build_and_present(
         let sync_holder = sync_holder.clone();
         let preferred_card = preferred_card.clone();
         Rc::new(move || {
-            *backend.borrow_mut() = create_backend(preferred_card.as_deref(), force_demo);
+            *backend.borrow_mut() =
+                create_backend_with_demo_model(preferred_card.as_deref(), force_demo, demo_model);
             *state_ref.borrow_mut() = backend.borrow().state().clone();
             let t = text(*lang_ref.borrow());
             status_lbl.set_text(t.status_rescanned);
@@ -726,10 +731,11 @@ pub fn build_and_present(
         let pb_refs = pb_refs.clone();
         let rec_refs = rec_refs.clone();
         let mix_refs = mix_refs.clone();
+        let window_c = window.clone();
         Rc::new(move |lang: Lang| {
             let t = text(lang);
             let s = state_ref.borrow().clone();
-            window.set_title(Some(&format!("{} — AE-7", t.app_title)));
+            window_c.set_title(Some(&format!("{} — {}", t.app_title, s.model_title)));
             hdr_title.set_text(t.app_title);
             hdr_sub.set_text(t.app_subtitle);
             status_lbl.set_text(t.status_ready);
@@ -768,6 +774,8 @@ pub fn build_and_present(
         let state_ref = state_ref.clone();
         let lang_ref = lang_ref.clone();
         let refresh_raw = refresh_raw.clone();
+        let window_c = window.clone();
+        let brand_title = brand_title.clone();
         let badge_lbl = badge_lbl.clone();
         let cap_lbl = cap_lbl.clone();
         let sidebar_hw_lbl = sidebar_hw_lbl.clone();
@@ -788,6 +796,9 @@ pub fn build_and_present(
             let lang = *lang_ref.borrow();
             let t = text(lang);
             let raw = refresh_raw();
+
+            window_c.set_title(Some(&format!("{} — {}", t.app_title, s.model_title)));
+            brand_title.set_text(&s.model_title.to_ascii_uppercase());
 
             badge_lbl.remove_css_class("sbx-badge-ok");
             badge_lbl.remove_css_class("sbx-badge-info");

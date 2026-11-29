@@ -90,6 +90,9 @@ pub mod ctl_names {
     pub const ECHO_CANCEL_SW: &str = "FX: Echo Cancellation Capture Switch";
     pub const VOICEFX_PRESET: &str = "VoiceFX Capture Switch";
 
+    pub const LED_STRIP: &str = "AE-5 LED Strip";
+    pub const LED_STRIP_COUNT: &str = "AE-5 LED Strip Count";
+
     pub const SPK_CAL_VOLS: [&str; 6] = [
         "Speaker Cal Front L Playback Volume",
         "Speaker Cal Front R Playback Volume",
@@ -156,6 +159,36 @@ impl Default for SbxProfile {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum CardModel {
+    #[default]
+    Ae7,
+    Ae5,
+    Sbz,
+    GenericCa0132,
+}
+
+impl CardModel {
+    pub fn display_name(self) -> &'static str {
+        match self {
+            Self::Ae7 => "Sound Blaster AE-7",
+            Self::Ae5 => "Sound BlasterX AE-5 / AE-5 Plus",
+            Self::Sbz => "Sound Blaster Z / Z SE",
+            Self::GenericCa0132 => "Creative Sound Core3D (CA0132)",
+        }
+    }
+
+    pub fn from_cli_str(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "ae7" | "ae-7" => Some(Self::Ae7),
+            "ae5" | "ae-5" | "ae5plus" | "ae5-plus" | "ae-5-plus" => Some(Self::Ae5),
+            "sbz" | "z" | "z-se" | "zse" => Some(Self::Sbz),
+            "generic" | "ca0132" => Some(Self::GenericCa0132),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KernelCapabilities {
     pub has_eq_preamp: bool,
@@ -164,23 +197,65 @@ pub struct KernelCapabilities {
     pub has_sub_gain: bool,
     pub has_spk_calibration: bool,
     pub has_echo_cancel: bool,
+    pub has_hp_gain: bool,
+    pub has_sound_filter: bool,
+    pub has_led_strip: bool,
+    pub has_front_mic: bool,
 }
 
 impl Default for KernelCapabilities {
     fn default() -> Self {
-        Self {
-            has_eq_preamp: true,
-            has_direct_mode: true,
-            has_nr_level: true,
-            has_sub_gain: true,
-            has_spk_calibration: true,
-            has_echo_cancel: false,
+        Self::for_model(CardModel::Ae7)
+    }
+}
+
+impl KernelCapabilities {
+    pub fn for_model(model: CardModel) -> Self {
+        match model {
+            CardModel::Ae7 => Self {
+                has_eq_preamp: true,
+                has_direct_mode: true,
+                has_nr_level: true,
+                has_sub_gain: true,
+                has_spk_calibration: true,
+                has_echo_cancel: false,
+                has_hp_gain: true,
+                has_sound_filter: true,
+                has_led_strip: false,
+                has_front_mic: false,
+            },
+            CardModel::Ae5 => Self {
+                has_eq_preamp: true,
+                has_direct_mode: true,
+                has_nr_level: true,
+                has_sub_gain: true,
+                has_spk_calibration: true,
+                has_echo_cancel: false,
+                has_hp_gain: true,
+                has_sound_filter: true,
+                has_led_strip: true,
+                has_front_mic: true,
+            },
+            CardModel::Sbz | CardModel::GenericCa0132 => Self {
+                has_eq_preamp: true,
+                has_direct_mode: true,
+                has_nr_level: true,
+                has_sub_gain: true,
+                has_spk_calibration: true,
+                has_echo_cancel: false,
+                has_hp_gain: false,
+                has_sound_filter: false,
+                has_led_strip: false,
+                has_front_mic: true,
+            },
         }
     }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Ae7State {
+    pub card_model: CardModel,
+    pub model_title: String,
     pub backend_label: String,
     pub is_demo: bool,
     pub card_index: Option<i32>,
@@ -245,6 +320,10 @@ pub struct Ae7State {
     pub echo_cancel_on: bool,
     pub voicefx_preset: usize,
 
+    // AE-5 / AE-5 Plus RGB LED Strip
+    pub led_strip_count: i64,
+    pub led_strip_rgb: [u8; 3],
+
     // Mixer extra channels
     pub front_vol: i64,
     pub front_unmuted: bool,
@@ -260,11 +339,19 @@ pub struct Ae7State {
 
 impl Default for Ae7State {
     fn default() -> Self {
+        Self::demo_for(CardModel::Ae7)
+    }
+}
+
+impl Ae7State {
+    pub fn demo_for(model: CardModel) -> Self {
         Self {
-            backend_label: "AE-7 Simulator (Demo Mode)".to_string(),
+            card_model: model,
+            model_title: model.display_name().to_string(),
+            backend_label: format!("{} Simulator (Demo Mode)", model.display_name()),
             is_demo: true,
             card_index: None,
-            caps: KernelCapabilities::default(),
+            caps: KernelCapabilities::for_model(model),
 
             master_vol: 90,
             master_vol_max: 99,
@@ -318,6 +405,9 @@ impl Default for Ae7State {
             voice_focus_angle: 30,
             echo_cancel_on: false,
             voicefx_preset: 0,
+
+            led_strip_count: 10,
+            led_strip_rgb: [227, 34, 43],
 
             front_vol: 90,
             front_unmuted: true,

@@ -1,9 +1,9 @@
 %global debug_package %{nil}
 
 Name:           sbx-command
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?distro_tag}%{!?distro_tag:%{?dist}}
-Summary:        Sound Blaster AE-7 Command Control Center and Linux CA0132 Tools
+Summary:        Sound Blaster Command Control Center and Linux CA0132 Tools
 
 License:        GPL-2.0-or-later
 URL:            https://github.com/termitll/soundblaster-ae7-command
@@ -26,10 +26,11 @@ Recommends:     dkms gcc make curl patch linux-firmware
 
 %description
 Native Rust + GTK4 + ALSA control center replicating Sound Blaster Command
-for the Creative Sound Blaster AE-7 (CA0132 HDA codec) on Linux.
+for Creative Sound Blaster AE-7, AE-5 / AE-5 Plus / Pure Edition, and
+Sound Blaster Z / Z SE (CA0132 HDA codec) on Linux.
 Includes SBX Acoustic Engine, 10-band EQ + Preamp, Headphone Gain,
-SABRE DAC Filters, Direct Mode, CrystalVoice, PipeWire/WirePlumber fix,
-and optional DKMS kernel driver extension patches.
+SABRE DAC Filters, AE-5 RGB LED Strip, Direct Mode, CrystalVoice,
+PipeWire/WirePlumber fix, and optional DKMS kernel driver extension patches.
 
 %prep
 %setup -q -n %{name}-%{version}
@@ -80,5 +81,7 @@ done
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/51-ae7.conf
 
 %changelog
+* Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.2.0-1
+- Add Sound BlasterX AE-5 Plus / Pure Edition (RGB LED + 3 inputs) and Sound Blaster Z SE support
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.1.0-1
 - Initial cross-distro RPM package for Fedora and openSUSE

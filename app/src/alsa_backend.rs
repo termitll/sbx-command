@@ -7,7 +7,8 @@ use alsa::mixer::{Mixer, SelemId};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{
-    Ae7State, KernelCapabilities, SbxProfile, alsa_eq_raw_to_db, ctl_names, db_to_alsa_eq_raw,
+    Ae7State, CardModel, KernelCapabilities, SbxProfile, alsa_eq_raw_to_db, ctl_names,
+    db_to_alsa_eq_raw,
 };
 use crate::profiles::eq_preset_bands_db;
 
@@ -28,6 +29,8 @@ pub enum ControlOp {
 
     HeadphoneGain(usize),
     SoundFilter(usize),
+    LedStripColor(u8, u8, u8),
+    LedStripCount(i64),
     SpeakerCfg(usize),
     FullRangeFront(bool),
     FullRangeRear(bool),
@@ -92,12 +95,20 @@ pub trait AudioBackend {
 }
 
 pub fn create_backend(preferred_card: Option<&str>, force_demo: bool) -> Box<dyn AudioBackend> {
+    create_backend_with_demo_model(preferred_card, force_demo, CardModel::Ae7)
+}
+
+pub fn create_backend_with_demo_model(
+    preferred_card: Option<&str>,
+    force_demo: bool,
+    demo_model: CardModel,
+) -> Box<dyn AudioBackend> {
     if force_demo {
-        return Box::new(SimulatedBackend::new());
+        return Box::new(SimulatedBackend::with_model(demo_model));
     }
     match AlsaHardwareBackend::connect(preferred_card) {
         Ok(backend) => Box::new(backend),
-        Err(_) => Box::new(SimulatedBackend::new()),
+        Err(_) => Box::new(SimulatedBackend::with_model(demo_model)),
     }
 }
 
@@ -108,7 +119,7 @@ pub struct AlsaHardwareBackend {
 
 impl AlsaHardwareBackend {
     pub fn connect(preferred: Option<&str>) -> Result<Self, String> {
-        let (card_idx, label) = find_ae7_card(preferred)?;
+        let (card_idx, label) = find_ca0132_card(preferred)?;
         let hw_dev = format!("hw:{card_idx}");
         let mut backend = Self {
             hw_dev,
@@ -138,10 +149,27 @@ impl AlsaHardwareBackend {
     }
 
     fn read_int(hctl: &HCtl, name: &str) -> Option<i64> {
-        let id = make_mixer_id(name);
+        Self::read_int_iface(hctl, ElemIface::Mixer, name)
+    }
+
+    fn read_int_iface(hctl: &HCtl, iface: ElemIface, name: &str) -> Option<i64> {
+        let id = make_elem_id(iface, name);
         let elem = hctl.find_elem(&id)?;
         let val = elem.read().ok()?;
         val.get_integer(0).map(i64::from)
+    }
+
+    fn read_bytes(hctl: &HCtl, iface: ElemIface, name: &str, max_len: usize) -> Option<Vec<u8>> {
+        let id = make_elem_id(iface, name);
+        let elem = hctl.find_elem(&id)?;
+        let info = elem.info().ok()?;
+        let count = info.get_count().min(max_len as u32);
+        let val = elem.read().ok()?;
+        let mut out = Vec::with_capacity(count as usize);
+        for i in 0..count {
+            out.push(val.get_byte(i)?);
+        }
+        Some(out)
     }
 
     fn read_enum(hctl: &HCtl, name: &str) -> Option<usize> {
@@ -151,8 +179,27 @@ impl AlsaHardwareBackend {
         val.get_enumerated(0).map(|v| v as usize)
     }
 
+    fn has_front_mic_input(&self, card_model: CardModel) -> bool {
+        if card_model == CardModel::Ae7 {
+            return false;
+        }
+        if let Ok(mixer) = Mixer::new(&self.hw_dev, false) {
+            let selem = mixer
+                .find_selem(&SelemId::new(ctl_names::INPUT_SOURCE, 0))
+                .or_else(|| mixer.find_selem(&SelemId::new("Capture Source", 0)));
+            if let Some(elem) = selem {
+                return elem.get_enum_items().unwrap_or(0) >= 3;
+            }
+        }
+        matches!(card_model, CardModel::Ae5 | CardModel::Sbz)
+    }
+
     fn has_ctl(hctl: &HCtl, name: &str) -> bool {
         hctl.find_elem(&make_mixer_id(name)).is_some()
+    }
+
+    fn has_card_ctl(hctl: &HCtl, name: &str) -> bool {
+        hctl.find_elem(&make_elem_id(ElemIface::Card, name)).is_some()
     }
 
     fn write_bool(&self, name: &str, v: bool) -> Result<(), String> {
@@ -172,8 +219,12 @@ impl AlsaHardwareBackend {
     }
 
     fn write_int(&self, name: &str, v: i64) -> Result<(), String> {
+        self.write_int_iface(ElemIface::Mixer, name, v)
+    }
+
+    fn write_int_iface(&self, iface: ElemIface, name: &str, v: i64) -> Result<(), String> {
         let hctl = self.open_hctl()?;
-        let id = make_mixer_id(name);
+        let id = make_elem_id(iface, name);
         let elem = hctl
             .find_elem(&id)
             .ok_or_else(|| format!("Control '{name}' not exposed by kernel driver"))?;
@@ -183,6 +234,22 @@ impl AlsaHardwareBackend {
         let mut val = ElemValue::new(ElemType::Integer).map_err(|e| e.to_string())?;
         for ch in 0..count {
             val.set_integer(ch, clamped);
+        }
+        elem.write(&val).map_err(|e| format!("Failed writing '{name}': {e}"))?;
+        Ok(())
+    }
+
+    fn write_card_bytes(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        let hctl = self.open_hctl()?;
+        let id = make_elem_id(ElemIface::Card, name);
+        let elem = hctl
+            .find_elem(&id)
+            .ok_or_else(|| format!("Control '{name}' not exposed by kernel driver"))?;
+        let info = elem.info().map_err(|e| e.to_string())?;
+        let count = info.get_count().max(1) as usize;
+        let mut val = ElemValue::new(ElemType::Bytes).map_err(|e| e.to_string())?;
+        for (idx, &byte) in bytes.iter().enumerate().take(count) {
+            val.set_byte(idx as u32, byte);
         }
         elem.write(&val).map_err(|e| format!("Failed writing '{name}': {e}"))?;
         Ok(())
@@ -243,7 +310,22 @@ impl AudioBackend for AlsaHardwareBackend {
         let hctl = self.open_hctl()?;
         self.query_volume_ranges();
 
+        let (card_model, model_title) = self
+            .state
+            .card_index
+            .map(|idx| detect_card_model(idx, &self.state.backend_label, &hctl))
+            .unwrap_or((CardModel::GenericCa0132, CardModel::GenericCa0132.display_name().to_string()));
+
+        let has_hp_gain = Self::has_ctl(&hctl, ctl_names::HP_GAIN_AE7)
+            || Self::has_ctl(&hctl, ctl_names::HP_GAIN_AE5);
+        let has_sound_filter = Self::has_ctl(&hctl, ctl_names::SOUND_FILTER_AE7)
+            || Self::has_ctl(&hctl, ctl_names::SOUND_FILTER_AE5);
+        let has_led_strip = Self::has_card_ctl(&hctl, ctl_names::LED_STRIP);
+        let has_front_mic = self.has_front_mic_input(card_model);
+
         let s = &mut self.state;
+        s.card_model = card_model;
+        s.model_title = model_title;
         s.caps = KernelCapabilities {
             has_eq_preamp: Self::has_ctl(&hctl, ctl_names::EQ_PREAMP),
             has_direct_mode: Self::has_ctl(&hctl, ctl_names::DIRECT_MODE),
@@ -251,7 +333,20 @@ impl AudioBackend for AlsaHardwareBackend {
             has_sub_gain: Self::has_ctl(&hctl, ctl_names::BASS_REDIRECTION_SUB_GAIN),
             has_spk_calibration: Self::has_ctl(&hctl, ctl_names::SPK_CAL_VOLS[0]),
             has_echo_cancel: Self::has_ctl(&hctl, ctl_names::ECHO_CANCEL_SW),
+            has_hp_gain,
+            has_sound_filter,
+            has_led_strip,
+            has_front_mic,
         };
+
+        if let Some(v) = Self::read_int_iface(&hctl, ElemIface::Card, ctl_names::LED_STRIP_COUNT) {
+            s.led_strip_count = v.clamp(1, 100);
+        }
+        if let Some(bytes) = Self::read_bytes(&hctl, ElemIface::Card, ctl_names::LED_STRIP, 3) {
+            if bytes.len() >= 3 {
+                s.led_strip_rgb = [bytes[0], bytes[1], bytes[2]];
+            }
+        }
 
         if let Some(v) = Self::read_int(&hctl, ctl_names::MASTER_VOL) {
             s.master_vol = v;
@@ -492,6 +587,21 @@ impl AudioBackend for AlsaHardwareBackend {
                 drop(hctl);
                 self.write_enum(name, v)?;
                 self.state.sound_filter = v;
+            }
+            ControlOp::LedStripColor(r, g, b) => {
+                let mut buf = [0u8; 300];
+                for chunk in buf.chunks_exact_mut(3) {
+                    chunk[0] = r;
+                    chunk[1] = g;
+                    chunk[2] = b;
+                }
+                self.write_card_bytes(ctl_names::LED_STRIP, &buf)?;
+                self.state.led_strip_rgb = [r, g, b];
+            }
+            ControlOp::LedStripCount(n) => {
+                let count = n.clamp(1, 100);
+                self.write_int_iface(ElemIface::Card, ctl_names::LED_STRIP_COUNT, count)?;
+                self.state.led_strip_count = count;
             }
             ControlOp::SpeakerCfg(v) => {
                 self.write_enum(ctl_names::SPEAKER_CFG, v)?;
@@ -767,15 +877,69 @@ fn format_elem_value(val: &ElemValue, etype: ElemType, count: u32) -> String {
     parts.join(", ")
 }
 
-fn make_mixer_id(name: &str) -> ElemId {
-    let mut id = ElemId::new(ElemIface::Mixer);
+fn make_elem_id(iface: ElemIface, name: &str) -> ElemId {
+    let mut id = ElemId::new(iface);
     if let Ok(cname) = CString::new(name) {
         id.set_name(&cname);
     }
     id
 }
 
-fn find_ae7_card(preferred: Option<&str>) -> Result<(i32, String), String> {
+fn make_mixer_id(name: &str) -> ElemId {
+    make_elem_id(ElemIface::Mixer, name)
+}
+
+fn read_sysfs_hex(card_idx: i32, attr: &str) -> Option<u32> {
+    let path = format!("/sys/class/sound/card{card_idx}/device/{attr}");
+    let raw = std::fs::read_to_string(path).ok()?;
+    let trimmed = raw.trim().trim_start_matches("0x").trim_start_matches("0X");
+    u32::from_str_radix(trimmed, 16).ok()
+}
+
+fn detect_card_model(card_idx: i32, card_label: &str, hctl: &HCtl) -> (CardModel, String) {
+    if read_sysfs_hex(card_idx, "vendor") == Some(0x1102) {
+        match read_sysfs_hex(card_idx, "subsystem_device") {
+            Some(0x0081) => return (CardModel::Ae7, "Sound Blaster AE-7".to_string()),
+            Some(0x0191) => return (CardModel::Ae5, "Sound BlasterX AE-5 Plus".to_string()),
+            Some(0x0051) => return (CardModel::Ae5, "Sound BlasterX AE-5".to_string()),
+            Some(0x0033) => return (CardModel::Sbz, "Sound Blaster ZxR".to_string()),
+            Some(0x0010 | 0x0023 | 0x0027) => {
+                return (CardModel::Sbz, "Sound Blaster Z / Z SE".to_string());
+            }
+            _ => {}
+        }
+    }
+    let lower = card_label.to_ascii_lowercase();
+    if AlsaHardwareBackend::has_card_ctl(hctl, ctl_names::LED_STRIP)
+        || lower.contains("ae-5")
+        || lower.contains("ae5")
+    {
+        let title = if lower.contains("plus") {
+            "Sound BlasterX AE-5 Plus"
+        } else {
+            "Sound BlasterX AE-5"
+        };
+        return (CardModel::Ae5, title.to_string());
+    }
+    if AlsaHardwareBackend::has_ctl(hctl, ctl_names::HP_GAIN_AE7)
+        || lower.contains("ae-7")
+        || lower.contains("ae7")
+    {
+        return (CardModel::Ae7, "Sound Blaster AE-7".to_string());
+    }
+    if lower.contains("z se")
+        || lower.contains("blaster z")
+        || lower.contains("zxr")
+        || (AlsaHardwareBackend::has_ctl(hctl, ctl_names::OUT_FX_ENABLE)
+            && !AlsaHardwareBackend::has_ctl(hctl, ctl_names::HP_GAIN_AE5)
+            && !AlsaHardwareBackend::has_ctl(hctl, ctl_names::HP_GAIN_AE7))
+    {
+        return (CardModel::Sbz, "Sound Blaster Z / Z SE".to_string());
+    }
+    (CardModel::GenericCa0132, "Creative CA0132".to_string())
+}
+
+fn find_ca0132_card(preferred: Option<&str>) -> Result<(i32, String), String> {
     if let Some(pref) = preferred {
         if let Ok(idx) = pref.parse::<i32>() {
             let ctl = Ctl::new(&format!("hw:{idx}"), false).map_err(|e| e.to_string())?;
@@ -795,9 +959,18 @@ fn find_ae7_card(preferred: Option<&str>) -> Result<(i32, String), String> {
         let name = card.get_name().unwrap_or_default();
         let longname = card.get_longname().unwrap_or_default();
         let hay = format!("{name} {longname}").to_ascii_lowercase();
+        let display = if longname.is_empty() {
+            name.clone()
+        } else {
+            longname.clone()
+        };
 
-        if hay.contains("ae-7") || hay.contains("ca0132") || hay.contains("creative") {
-            return Ok((idx, if longname.is_empty() { name } else { longname }));
+        if hay.contains("ae-7")
+            || hay.contains("ae-5")
+            || hay.contains("blaster z")
+            || hay.contains("ca0132")
+        {
+            return Ok((idx, display));
         }
 
         if let Ok(hctl) = HCtl::from_card(&card, false) {
@@ -805,12 +978,21 @@ fn find_ae7_card(preferred: Option<&str>) -> Result<(i32, String), String> {
                 && hctl.find_elem(&make_mixer_id(ctl_names::OUTPUT_SELECT)).is_some()
                 && hctl.find_elem(&make_mixer_id(ctl_names::SURROUND_FX_SW)).is_some()
             {
-                return Ok((idx, if longname.is_empty() { name } else { longname }));
+                return Ok((idx, display));
             }
+        }
+
+        if read_sysfs_hex(idx, "vendor") == Some(0x1102)
+            && matches!(
+                read_sysfs_hex(idx, "subsystem_device"),
+                Some(0x0081 | 0x0191 | 0x0051 | 0x0010 | 0x0023 | 0x0027 | 0x0033)
+            )
+        {
+            return Ok((idx, display));
         }
     }
 
-    Err("No Creative CA0132 / Sound Blaster AE-7 ALSA card found".to_string())
+    Err("No Creative CA0132 / Sound Blaster ALSA card found".to_string())
 }
 
 pub struct SimulatedBackend {
@@ -820,8 +1002,12 @@ pub struct SimulatedBackend {
 
 impl SimulatedBackend {
     pub fn new() -> Self {
+        Self::with_model(CardModel::Ae7)
+    }
+
+    pub fn with_model(model: CardModel) -> Self {
         Self {
-            state: Ae7State::default(),
+            state: Ae7State::demo_for(model),
             saved_outfx: true,
         }
     }
@@ -857,8 +1043,22 @@ impl AudioBackend for SimulatedBackend {
                     }
                 }
             }
-            ControlOp::HeadphoneGain(v) => s.headphone_gain = v.min(2),
-            ControlOp::SoundFilter(v) => s.sound_filter = v.min(2),
+            ControlOp::HeadphoneGain(v) => {
+                if s.caps.has_hp_gain {
+                    s.headphone_gain = v.min(2);
+                }
+            }
+            ControlOp::SoundFilter(v) => {
+                if s.caps.has_sound_filter {
+                    s.sound_filter = v.min(2);
+                }
+            }
+            ControlOp::LedStripColor(r, g, b) => {
+                s.led_strip_rgb = [r, g, b];
+            }
+            ControlOp::LedStripCount(n) => {
+                s.led_strip_count = n.clamp(1, 100);
+            }
             ControlOp::SpeakerCfg(v) => s.speaker_cfg = v.min(4),
             ControlOp::FullRangeFront(v) => s.full_range_front = v,
             ControlOp::FullRangeRear(v) => s.full_range_rear = v,
@@ -902,7 +1102,10 @@ impl AudioBackend for SimulatedBackend {
                     s.spk_cal_delay_ms[i] = v.clamp(0, 25);
                 }
             }
-            ControlOp::InputSource(v) => s.input_source = v.min(1),
+            ControlOp::InputSource(v) => {
+                let max_idx = if s.caps.has_front_mic { 2 } else { 1 };
+                s.input_source = v.min(max_idx);
+            }
             ControlOp::CaptureVol(v) => s.capture_vol = v.clamp(0, s.capture_vol_max),
             ControlOp::CaptureMute(v) => s.capture_unmuted = v,
             ControlOp::MicBoost(v) => s.mic_boost = v.min(3),
@@ -953,13 +1156,52 @@ impl AudioBackend for SimulatedBackend {
 
     fn raw_controls(&self) -> Vec<RawControlInfo> {
         let s = &self.state;
-        vec![
+        let mut out = vec![
             RawControlInfo { name: ctl_names::MASTER_VOL.into(), kind: "Integer x2".into(), summary: format!("{}", s.master_vol) },
             RawControlInfo { name: ctl_names::MASTER_SW.into(), kind: "Boolean x2".into(), summary: bool_str(s.master_unmuted) },
             RawControlInfo { name: ctl_names::OUTPUT_SELECT.into(), kind: "Enumerated x1".into(), summary: format!("#{}", s.output_target) },
             RawControlInfo { name: ctl_names::DIRECT_MODE.into(), kind: "Boolean x1".into(), summary: bool_str(s.direct_mode) },
-            RawControlInfo { name: ctl_names::HP_GAIN_AE5.into(), kind: "Enumerated x1".into(), summary: format!("#{}", s.headphone_gain) },
-            RawControlInfo { name: ctl_names::SOUND_FILTER_AE5.into(), kind: "Enumerated x1".into(), summary: format!("#{}", s.sound_filter) },
+        ];
+        if s.caps.has_hp_gain {
+            let hp_name = if s.card_model == CardModel::Ae7 {
+                ctl_names::HP_GAIN_AE7
+            } else {
+                ctl_names::HP_GAIN_AE5
+            };
+            out.push(RawControlInfo {
+                name: hp_name.into(),
+                kind: "Enumerated x1".into(),
+                summary: format!("#{}", s.headphone_gain),
+            });
+        }
+        if s.caps.has_sound_filter {
+            let flt_name = if s.card_model == CardModel::Ae7 {
+                ctl_names::SOUND_FILTER_AE7
+            } else {
+                ctl_names::SOUND_FILTER_AE5
+            };
+            out.push(RawControlInfo {
+                name: flt_name.into(),
+                kind: "Enumerated x1".into(),
+                summary: format!("#{}", s.sound_filter),
+            });
+        }
+        if s.caps.has_led_strip {
+            out.push(RawControlInfo {
+                name: ctl_names::LED_STRIP.into(),
+                kind: "Bytes x300".into(),
+                summary: format!(
+                    "RGB({},{},{}) x{}",
+                    s.led_strip_rgb[0], s.led_strip_rgb[1], s.led_strip_rgb[2], s.led_strip_count
+                ),
+            });
+            out.push(RawControlInfo {
+                name: ctl_names::LED_STRIP_COUNT.into(),
+                kind: "Integer x1".into(),
+                summary: format!("{}", s.led_strip_count),
+            });
+        }
+        out.extend([
             RawControlInfo { name: ctl_names::OUT_FX_ENABLE.into(), kind: "Boolean x1".into(), summary: bool_str(s.out_fx_enabled) },
             RawControlInfo { name: ctl_names::SURROUND_FX_VOL.into(), kind: "Integer x1".into(), summary: format!("{}", s.surround_level) },
             RawControlInfo { name: ctl_names::CRYSTALIZER_VOL.into(), kind: "Integer x1".into(), summary: format!("{}", s.crystalizer_level) },
@@ -967,7 +1209,8 @@ impl AudioBackend for SimulatedBackend {
             RawControlInfo { name: ctl_names::EQ_PREAMP.into(), kind: "Integer x1".into(), summary: format!("{}", db_to_alsa_eq_raw(s.eq_preamp_db)) },
             RawControlInfo { name: ctl_names::NR_VOL.into(), kind: "Integer x1".into(), summary: format!("{}", s.nr_level) },
             RawControlInfo { name: ctl_names::VOICEFX_PRESET.into(), kind: "Enumerated x1".into(), summary: format!("#{}", s.voicefx_preset) },
-        ]
+        ]);
+        out
     }
 }
 

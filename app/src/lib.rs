@@ -11,7 +11,9 @@ pub mod settings;
 mod tests {
     use crate::alsa_backend::{AudioBackend, ControlOp, SimulatedBackend};
     use crate::i18n::{localize_profile_name, text};
-    use crate::model::{alsa_eq_raw_to_db, db_to_alsa_eq_raw, master_percent};
+    use crate::model::{
+        Ae7State, CardModel, alsa_eq_raw_to_db, db_to_alsa_eq_raw, master_percent,
+    };
     use crate::profiles::{builtin_profiles, eq_preset_bands_db};
     use crate::settings::{Lang, ThemePreference, resolve_is_dark};
 
@@ -86,5 +88,45 @@ mod tests {
         assert_ne!(en.theme_system, ru.theme_system);
         assert_eq!(localize_profile_name(Lang::Ru, "Music"), "Музыка");
         assert_eq!(localize_profile_name(Lang::En, "Music"), "Music");
+    }
+
+    #[test]
+    fn demo_models_have_expected_capabilities() {
+        assert_eq!(CardModel::from_cli_str("ae5plus"), Some(CardModel::Ae5));
+        assert_eq!(CardModel::from_cli_str("zse"), Some(CardModel::Sbz));
+        assert_eq!(CardModel::from_cli_str("ae-7"), Some(CardModel::Ae7));
+
+        let ae7 = Ae7State::demo_for(CardModel::Ae7);
+        assert!(ae7.caps.has_hp_gain);
+        assert!(ae7.caps.has_sound_filter);
+        assert!(!ae7.caps.has_led_strip);
+        assert!(!ae7.caps.has_front_mic);
+
+        let ae5 = Ae7State::demo_for(CardModel::Ae5);
+        assert!(ae5.caps.has_hp_gain);
+        assert!(ae5.caps.has_sound_filter);
+        assert!(ae5.caps.has_led_strip);
+        assert!(ae5.caps.has_front_mic);
+
+        let sbz = Ae7State::demo_for(CardModel::Sbz);
+        assert!(!sbz.caps.has_hp_gain);
+        assert!(!sbz.caps.has_sound_filter);
+        assert!(!sbz.caps.has_led_strip);
+        assert!(sbz.caps.has_front_mic);
+    }
+
+    #[test]
+    fn ae5_led_and_three_inputs_work_in_simulation() {
+        let mut ae5 = SimulatedBackend::with_model(CardModel::Ae5);
+        ae5.apply(ControlOp::LedStripColor(255, 64, 12)).unwrap();
+        ae5.apply(ControlOp::LedStripCount(140)).unwrap();
+        ae5.apply(ControlOp::InputSource(2)).unwrap();
+        assert_eq!(ae5.state().led_strip_rgb, [255, 64, 12]);
+        assert_eq!(ae5.state().led_strip_count, 100);
+        assert_eq!(ae5.state().input_source, 2);
+
+        let mut ae7 = SimulatedBackend::with_model(CardModel::Ae7);
+        ae7.apply(ControlOp::InputSource(2)).unwrap();
+        assert_eq!(ae7.state().input_source, 1);
     }
 }

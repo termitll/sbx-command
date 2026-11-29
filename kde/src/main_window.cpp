@@ -209,10 +209,11 @@ QString badgeStyle(const QString& kind, bool dark) {
 
 MainWindow::MainWindow(const QString& preferredCard,
                        bool forceDemo,
+                       const QString& demoModel,
                        const QString& forcedLang,
                        QWidget* parent)
     : QMainWindow(parent),
-      core_(preferredCard, forceDemo),
+      core_(preferredCard, forceDemo, demoModel),
       systemPalette_(qApp->palette()) {
     QJsonObject settings = CoreBridge::loadSettings();
     themePref_ = settings.value(QStringLiteral("theme")).toString(QStringLiteral("System"));
@@ -353,8 +354,9 @@ QWidget* MainWindow::buildSidebar() {
     auto* brandCol = new QVBoxLayout(brand);
     brandCol->setContentsMargins(10, 10, 10, 10);
     brandCol->setSpacing(6);
-    brandTitle_ = new QLabel(QStringLiteral("SOUND BLASTER AE-7"));
+    brandTitle_ = new QLabel(QStringLiteral("SOUND BLASTER"));
     brandTitle_->setObjectName(QStringLiteral("sbxCardTitle"));
+    brandTitle_->setWordWrap(true);
     modeBadge_ = new QLabel();
     modeBadge_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
     capBadge_ = new QLabel();
@@ -787,6 +789,11 @@ QWidget* MainWindow::buildPlaybackTab() {
     pbLblFilter_ = addFormCombo(rGrid, 4, pbFilterCombo_, QStringLiteral("SoundFilter"));
     routeLayout->addLayout(rGrid);
 
+    pbDacHint_ = new QLabel();
+    pbDacHint_->setObjectName(QStringLiteral("sbxMuted"));
+    pbDacHint_->setWordWrap(true);
+    routeLayout->addWidget(pbDacHint_);
+
     auto* testRow = new QHBoxLayout();
     pbTestBtn_ = new QPushButton();
     pbTestBtn_->setObjectName(QStringLiteral("sbxAccentBtn"));
@@ -812,6 +819,79 @@ QWidget* MainWindow::buildPlaybackTab() {
     testRow->addWidget(pbTestStatus_, 1);
     routeLayout->addLayout(testRow);
     root->addWidget(routeCard);
+
+    // AE-5 / AE-5 Plus RGB LED Strip (shown dynamically when card exposes LED Strip kcontrols)
+    pbLedCard_ = makeCard(false);
+    auto* ledLayout = new QVBoxLayout(pbLedCard_);
+    ledLayout->setContentsMargins(14, 12, 14, 12);
+    ledLayout->setSpacing(10);
+    pbLedHdr_ = new QLabel();
+    pbLedHdr_->setObjectName(QStringLiteral("sbxCardTitle"));
+    pbLedHint_ = new QLabel();
+    pbLedHint_->setObjectName(QStringLiteral("sbxMuted"));
+    pbLedHint_->setWordWrap(true);
+    ledLayout->addWidget(pbLedHdr_);
+    ledLayout->addWidget(pbLedHint_);
+
+    static const std::array<std::array<int, 3>, 6> kLedPresets = {{
+        {255, 30, 38},
+        {0, 229, 255},
+        {0, 220, 120},
+        {255, 170, 0},
+        {255, 255, 255},
+        {0, 0, 0},
+    }};
+    auto* presetGrid = new QGridLayout();
+    presetGrid->setSpacing(6);
+    for (int i = 0; i < 6; ++i) {
+        auto* btn = new QPushButton();
+        btn->setProperty("sbxChip", true);
+        const auto c = kLedPresets[static_cast<size_t>(i)];
+        connect(btn, &QPushButton::clicked, this, [this, c]() {
+            QJsonArray arr;
+            arr.append(c[0]);
+            arr.append(c[1]);
+            arr.append(c[2]);
+            dispatchOp(QStringLiteral("LedStripColor"), arr);
+        });
+        pbLedPresetBtns_[static_cast<size_t>(i)] = btn;
+        presetGrid->addWidget(btn, i / 3, i % 3);
+    }
+    ledLayout->addLayout(presetGrid);
+
+    auto* countRow = new QHBoxLayout();
+    pbLedCountLbl_ = new QLabel();
+    pbLedCountSlider_ = new QSlider(Qt::Horizontal);
+    pbLedCountSlider_->setRange(1, 100);
+    pbLedCountVal_ = new QLabel(QStringLiteral("20/100"));
+    pbLedCountVal_->setObjectName(QStringLiteral("sbxValue"));
+    pbLedCountVal_->setMinimumWidth(64);
+    pbLedCountVal_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    connect(pbLedCountSlider_, &QSlider::valueChanged, this, [this](int val) {
+        pbLedCountVal_->setText(QStringLiteral("%1/100").arg(val));
+        if (!syncing_) dispatchOp(QStringLiteral("LedStripCount"), val);
+    });
+    countRow->addWidget(pbLedCountLbl_);
+    countRow->addWidget(pbLedCountSlider_, 1);
+    countRow->addWidget(pbLedCountVal_);
+    ledLayout->addLayout(countRow);
+
+    auto* colorHdrRow = new QHBoxLayout();
+    pbLedColorLbl_ = new QLabel();
+    pbLedHexVal_ = new QLabel(QStringLiteral("#FF1E26"));
+    pbLedHexVal_->setObjectName(QStringLiteral("sbxValue"));
+    pbLedHexVal_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    colorHdrRow->addWidget(pbLedColorLbl_, 1);
+    colorHdrRow->addWidget(pbLedHexVal_);
+    ledLayout->addLayout(colorHdrRow);
+
+    auto* rgbGrid = new QGridLayout();
+    rgbGrid->setColumnStretch(1, 1);
+    pbLedRSlider_ = makeLedRgbSlider(rgbGrid, 0, QStringLiteral("R"));
+    pbLedGSlider_ = makeLedRgbSlider(rgbGrid, 1, QStringLiteral("G"));
+    pbLedBSlider_ = makeLedRgbSlider(rgbGrid, 2, QStringLiteral("B"));
+    ledLayout->addLayout(rgbGrid);
+    root->addWidget(pbLedCard_);
 
     auto* spkCard = makeCard(false);
     auto* spkLayout = new QVBoxLayout(spkCard);
@@ -1178,6 +1258,41 @@ void MainWindow::dispatchPair(const QString& opName, int index, qint64 value) {
     syncUi();
 }
 
+QSlider* MainWindow::makeLedRgbSlider(
+    QGridLayout* grid, int row, const QString& channelLabel) {
+    auto* lbl = new QLabel(channelLabel);
+    lbl->setMinimumWidth(24);
+    auto* slider = new QSlider(Qt::Horizontal);
+    slider->setRange(0, 255);
+    grid->addWidget(lbl, row, 0);
+    grid->addWidget(slider, row, 1);
+    connect(slider, &QSlider::valueChanged, this, [this]() {
+        if (pbLedRSlider_ && pbLedGSlider_ && pbLedBSlider_ && pbLedHexVal_) {
+            pbLedHexVal_->setText(
+                QStringLiteral("#%1%2%3")
+                    .arg(pbLedRSlider_->value(), 2, 16, QLatin1Char('0'))
+                    .arg(pbLedGSlider_->value(), 2, 16, QLatin1Char('0'))
+                    .arg(pbLedBSlider_->value(), 2, 16, QLatin1Char('0'))
+                    .toUpper());
+        }
+        if (!syncing_) {
+            sendLedColor();
+        }
+    });
+    return slider;
+}
+
+void MainWindow::sendLedColor() {
+    if (!pbLedRSlider_ || !pbLedGSlider_ || !pbLedBSlider_) {
+        return;
+    }
+    QJsonArray arr;
+    arr.append(pbLedRSlider_->value());
+    arr.append(pbLedGSlider_->value());
+    arr.append(pbLedBSlider_->value());
+    dispatchOp(QStringLiteral("LedStripColor"), arr);
+}
+
 void MainWindow::rescanHardware() {
     core_.rescan();
     statusBadge_->setText(tStr("status_rescanned"));
@@ -1232,7 +1347,9 @@ void MainWindow::applyLang(const QString& langCode) {
         btnEn_->setChecked(langCode_ != QLatin1String("Ru"));
     }
 
-    setWindowTitle(QStringLiteral("%1 — AE-7 (KDE Plasma 6)").arg(tStr("app_title")));
+    const QString modelTitle =
+        s.value(QStringLiteral("model_title")).toString(QStringLiteral("Sound Blaster"));
+    setWindowTitle(QStringLiteral("%1 — %2 (KDE Plasma 6)").arg(tStr("app_title"), modelTitle));
     hdrTitle_->setText(tStr("app_title"));
     hdrSubtitle_->setText(tStr("app_subtitle"));
     statusBadge_->setText(tStr("status_ready"));
@@ -1289,7 +1406,19 @@ void MainWindow::applyLang(const QString& langCode) {
     pbLblDirect_->setText(tStr("pb_direct_mode"));
     pbLblHpGain_->setText(tStr("pb_hp_gain"));
     pbLblFilter_->setText(tStr("pb_dac_filter"));
+    pbDacHint_->setText(tStr("pb_dac_missing"));
     pbTestBtn_->setText(tStr("pb_test_btn"));
+
+    pbLedHdr_->setText(tStr("pb_led_title"));
+    pbLedHint_->setText(tStr("pb_led_hint"));
+    pbLedCountLbl_->setText(tStr("pb_led_count"));
+    pbLedColorLbl_->setText(tStr("pb_led_color"));
+    const QStringList ledPresets = tList("pb_led_presets");
+    for (int i = 0; i < 6 && i < ledPresets.size(); ++i) {
+        if (pbLedPresetBtns_[static_cast<size_t>(i)]) {
+            pbLedPresetBtns_[static_cast<size_t>(i)]->setText(ledPresets.at(i));
+        }
+    }
     setComboItems(pbOutputCombo_, tList("output_targets"), s.value(QStringLiteral("output_target")).toInt());
     setComboItems(pbHpGainCombo_, tList("hp_gains"), s.value(QStringLiteral("headphone_gain")).toInt());
     setComboItems(pbFilterCombo_, tList("dac_filters"), s.value(QStringLiteral("sound_filter")).toInt());
@@ -1324,7 +1453,12 @@ void MainWindow::applyLang(const QString& langCode) {
     recLblBoost_->setText(tStr("rec_mic_boost"));
     recLblCapEn_->setText(tStr("rec_capture_en"));
     recCapVolLbl_->setText(tStr("rec_capture_vol"));
-    setComboItems(recSrcCombo_, tList("input_sources"), s.value(QStringLiteral("input_source")).toInt());
+    const QJsonObject recCaps = s.value(QStringLiteral("caps")).toObject();
+    const int inputCount = recCaps.value(QStringLiteral("has_front_mic")).toBool() ? 3 : 2;
+    const QStringList activeInputs = tList("input_sources").mid(0, inputCount);
+    const int curInput =
+        std::min(s.value(QStringLiteral("input_source")).toInt(), std::max(0, static_cast<int>(activeInputs.size()) - 1));
+    setComboItems(recSrcCombo_, activeInputs, curInput);
 
     QStringList boostItems;
     for (const QJsonValue& v : lastPayload_.value(QStringLiteral("mic_boost_steps")).toArray()) {
@@ -1458,6 +1592,10 @@ void MainWindow::syncUi() {
     lastPayload_ = core_.statePayload();
     const QJsonObject s = lastPayload_.value(QStringLiteral("state")).toObject();
     const QJsonObject caps = s.value(QStringLiteral("caps")).toObject();
+    const QString modelTitle =
+        s.value(QStringLiteral("model_title")).toString(QStringLiteral("Sound Blaster"));
+    setWindowTitle(QStringLiteral("%1 — %2 (KDE Plasma 6)").arg(tStr("app_title"), modelTitle));
+    brandTitle_->setText(modelTitle.toUpper());
 
     statusBadge_->setStyleSheet(badgeStyle(QStringLiteral("Info"), isDark_));
 
@@ -1548,8 +1686,36 @@ void MainWindow::syncUi() {
     pbAutoDetectSw_->setChecked(s.value(QStringLiteral("hp_auto_detect")).toBool());
     pbDirectSw_->setChecked(s.value(QStringLiteral("direct_mode")).toBool());
     pbDirectSw_->setEnabled(caps.value(QStringLiteral("has_direct_mode")).toBool());
+    const bool hasHpGain = caps.value(QStringLiteral("has_hp_gain")).toBool(true);
+    const bool hasSoundFilter = caps.value(QStringLiteral("has_sound_filter")).toBool(true);
+    pbHpGainCombo_->setEnabled(hasHpGain);
     pbHpGainCombo_->setCurrentIndex(s.value(QStringLiteral("headphone_gain")).toInt());
+    pbFilterCombo_->setEnabled(hasSoundFilter);
     pbFilterCombo_->setCurrentIndex(s.value(QStringLiteral("sound_filter")).toInt());
+    pbDacHint_->setText(tStr("pb_dac_missing"));
+    pbDacHint_->setVisible(!hasHpGain && !hasSoundFilter);
+
+    const bool hasLed = caps.value(QStringLiteral("has_led_strip")).toBool(false);
+    pbLedCard_->setVisible(hasLed);
+    const int ledCount = std::clamp(s.value(QStringLiteral("led_strip_count")).toInt(20), 1, 100);
+    pbLedCountSlider_->setValue(ledCount);
+    pbLedCountVal_->setText(QStringLiteral("%1/100").arg(ledCount));
+    const QJsonArray rgbArr = s.value(QStringLiteral("led_strip_rgb")).toArray();
+    const int ledR = (rgbArr.size() >= 1) ? std::clamp(rgbArr.at(0).toInt(255), 0, 255) : 255;
+    const int ledG = (rgbArr.size() >= 2) ? std::clamp(rgbArr.at(1).toInt(30), 0, 255) : 30;
+    const int ledB = (rgbArr.size() >= 3) ? std::clamp(rgbArr.at(2).toInt(38), 0, 255) : 38;
+    {
+        QSignalBlocker bR(pbLedRSlider_), bG(pbLedGSlider_), bB(pbLedBSlider_);
+        pbLedRSlider_->setValue(ledR);
+        pbLedGSlider_->setValue(ledG);
+        pbLedBSlider_->setValue(ledB);
+    }
+    pbLedHexVal_->setText(
+        QStringLiteral("#%1%2%3")
+            .arg(ledR, 2, 16, QLatin1Char('0'))
+            .arg(ledG, 2, 16, QLatin1Char('0'))
+            .arg(ledB, 2, 16, QLatin1Char('0'))
+            .toUpper());
     pbSpkCfgCombo_->setCurrentIndex(s.value(QStringLiteral("speaker_cfg")).toInt());
     pbFullFrontSw_->setChecked(s.value(QStringLiteral("full_range_front")).toBool());
     pbFullRearSw_->setChecked(s.value(QStringLiteral("full_range_rear")).toBool());
@@ -1580,7 +1746,16 @@ void MainWindow::syncUi() {
 
     // Recording tab
     recMasterSw_->setChecked(s.value(QStringLiteral("in_fx_enabled")).toBool());
-    recSrcCombo_->setCurrentIndex(s.value(QStringLiteral("input_source")).toInt());
+    const int inputCount = caps.value(QStringLiteral("has_front_mic")).toBool() ? 3 : 2;
+    if (recSrcCombo_->count() != inputCount) {
+        const QStringList activeInputs = tList("input_sources").mid(0, inputCount);
+        const int curSrc =
+            std::min(s.value(QStringLiteral("input_source")).toInt(), std::max(0, static_cast<int>(activeInputs.size()) - 1));
+        setComboItems(recSrcCombo_, activeInputs, curSrc);
+    } else {
+        recSrcCombo_->setCurrentIndex(
+            std::min(s.value(QStringLiteral("input_source")).toInt(), std::max(0, recSrcCombo_->count() - 1)));
+    }
     recBoostCombo_->setCurrentIndex(s.value(QStringLiteral("mic_boost")).toInt());
     recCapSw_->setChecked(s.value(QStringLiteral("capture_unmuted")).toBool(true));
     recCapVolSlider_->setRange(0, std::max(1, s.value(QStringLiteral("capture_vol_max")).toInt(99)));

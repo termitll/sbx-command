@@ -370,9 +370,11 @@ impl RecordingTabRefs {
         self.lbl_boost.set_text(t.rec_mic_boost);
         self.lbl_mute.set_text(t.rec_capture_en);
         self.vol_title.set_text(t.rec_capture_vol);
+        let input_count = if s.caps.has_front_mic { 3 } else { 2 };
         self.input_dd
-            .set_model(Some(&StringList::new(&t.input_sources)));
-        self.input_dd.set_selected(s.input_source as u32);
+            .set_model(Some(&StringList::new(&t.input_sources[..input_count])));
+        self.input_dd
+            .set_selected((s.input_source.min(input_count - 1)) as u32);
 
         self.nr_lbl.set_text(t.rec_nr);
         self.nr_desc.set_text(t.rec_nr_desc);
@@ -391,7 +393,18 @@ impl RecordingTabRefs {
 
     pub fn sync(&self, s: &Ae7State, lang: Lang) {
         let t = text(lang);
-        self.input_dd.set_selected(s.input_source as u32);
+        let input_count = if s.caps.has_front_mic { 3 } else { 2 };
+        let cur_count = self
+            .input_dd
+            .model()
+            .map(|m| m.n_items() as usize)
+            .unwrap_or(0);
+        if cur_count != input_count {
+            self.input_dd
+                .set_model(Some(&StringList::new(&t.input_sources[..input_count])));
+        }
+        self.input_dd
+            .set_selected((s.input_source.min(input_count - 1)) as u32);
         self.boost_dd.set_selected(s.mic_boost as u32);
         self.cap_unmute_sw.set_active(s.capture_unmuted);
         self.cap_vol_scale

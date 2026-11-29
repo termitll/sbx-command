@@ -26,6 +26,7 @@ class MainWindow : public QMainWindow {
 public:
     MainWindow(const QString& preferredCard,
                bool forceDemo,
+               const QString& demoModel,
                const QString& forcedLang,
                QWidget* parent = nullptr);
 
@@ -77,6 +78,8 @@ private:
 
     void dispatchOp(const QString& opName, const QJsonValue& value);
     void dispatchPair(const QString& opName, int index, qint64 value);
+    QSlider* makeLedRgbSlider(QGridLayout* grid, int row, const QString& channelLabel);
+    void sendLedColor();
     void rescanHardware();
     void applyLang(const QString& langCode);
     void applyTheme(const QString& themePref);
@@ -175,8 +178,22 @@ private:
     QCheckBox* pbDirectSw_ = nullptr;
     QComboBox* pbHpGainCombo_ = nullptr;
     QComboBox* pbFilterCombo_ = nullptr;
+    QLabel* pbDacHint_ = nullptr;
     QPushButton* pbTestBtn_ = nullptr;
     QLabel* pbTestStatus_ = nullptr;
+
+    QFrame* pbLedCard_ = nullptr;
+    QLabel* pbLedHdr_ = nullptr;
+    QLabel* pbLedHint_ = nullptr;
+    QLabel* pbLedCountLbl_ = nullptr;
+    QSlider* pbLedCountSlider_ = nullptr;
+    QLabel* pbLedCountVal_ = nullptr;
+    QLabel* pbLedColorLbl_ = nullptr;
+    QLabel* pbLedHexVal_ = nullptr;
+    std::array<QPushButton*, 6> pbLedPresetBtns_{};
+    QSlider* pbLedRSlider_ = nullptr;
+    QSlider* pbLedGSlider_ = nullptr;
+    QSlider* pbLedBSlider_ = nullptr;
 
     QLabel* pbSpkHdr_ = nullptr;
     QLabel* pbLblSpkCfg_ = nullptr;

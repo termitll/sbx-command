@@ -2,12 +2,12 @@ use std::ffi::{CStr, CString, c_char};
 
 use serde::Serialize;
 
-use crate::alsa_backend::{AudioBackend, ControlOp, create_backend};
+use crate::alsa_backend::{AudioBackend, ControlOp, create_backend_with_demo_model};
 use crate::diagnostics::collect_diagnostics;
 use crate::i18n::{localize_profile_name, text};
 use crate::model::{
-    Ae7State, EQ_BAND_LABELS, MIC_BOOST_STEPS, SPEAKER_CONFIGS, SbxProfile, VOICEFX_PRESETS,
-    master_percent,
+    Ae7State, CardModel, EQ_BAND_LABELS, MIC_BOOST_STEPS, SPEAKER_CONFIGS, SbxProfile,
+    VOICEFX_PRESETS, master_percent,
 };
 use crate::profiles::{load_all_profiles, save_custom_profile};
 use crate::settings::{AppSettings, Lang, load_settings, save_settings};
@@ -17,6 +17,7 @@ pub struct SbxCoreHandle {
     backend: Box<dyn AudioBackend>,
     preferred_card: Option<String>,
     force_demo: bool,
+    demo_model: CardModel,
 }
 
 #[derive(Serialize)]
@@ -82,15 +83,32 @@ fn op_result_ptr(res: Result<(), String>) -> *mut c_char {
     into_c_json(&payload)
 }
 
+fn parse_demo_model(ptr: *const c_char) -> CardModel {
+    cstr_opt(ptr)
+        .and_then(|s| CardModel::from_cli_str(&s))
+        .unwrap_or(CardModel::Ae7)
+}
+
 #[unsafe(no_mangle)]
-pub extern "C" fn sbx_core_new(preferred_card: *const c_char, force_demo: bool) -> *mut SbxCoreHandle {
+pub extern "C" fn sbx_core_new_with_model(
+    preferred_card: *const c_char,
+    force_demo: bool,
+    demo_model: *const c_char,
+) -> *mut SbxCoreHandle {
     let pref = cstr_opt(preferred_card);
-    let backend = create_backend(pref.as_deref(), force_demo);
+    let model = parse_demo_model(demo_model);
+    let backend = create_backend_with_demo_model(pref.as_deref(), force_demo, model);
     Box::into_raw(Box::new(SbxCoreHandle {
         backend,
         preferred_card: pref,
         force_demo,
+        demo_model: model,
     }))
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn sbx_core_new(preferred_card: *const c_char, force_demo: bool) -> *mut SbxCoreHandle {
+    sbx_core_new_with_model(preferred_card, force_demo, std::ptr::null())
 }
 
 #[unsafe(no_mangle)]
@@ -105,7 +123,8 @@ pub extern "C" fn sbx_core_free(handle: *mut SbxCoreHandle) {
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_rescan(handle: *mut SbxCoreHandle) {
     if let Some(h) = unsafe { handle.as_mut() } {
-        h.backend = create_backend(h.preferred_card.as_deref(), h.force_demo);
+        h.backend =
+            create_backend_with_demo_model(h.preferred_card.as_deref(), h.force_demo, h.demo_model);
     }
 }
 
@@ -273,5 +292,34 @@ mod ffi_tests {
         assert!(i18n_str.contains("Эквалайзер"));
 
         sbx_core_free(h);
+    }
+
+    #[test]
+    fn ffi_demo_models_expose_expected_capabilities() {
+        let ae5 = CString::new("ae5").unwrap();
+        let h_ae5 = sbx_core_new_with_model(std::ptr::null(), true, ae5.as_ptr());
+        let led_op = CString::new(r#"{"LedStripColor":[12,34,56]}"#).unwrap();
+        let res_ptr = sbx_core_apply_op_json(h_ae5, led_op.as_ptr());
+        let res_str = unsafe { CStr::from_ptr(res_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(res_ptr);
+        assert!(res_str.contains(r#""ok":true"#), "{res_str}");
+
+        let state_ptr = sbx_core_state_json(h_ae5);
+        let state_str = unsafe { CStr::from_ptr(state_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(state_ptr);
+        assert!(state_str.contains(r#""has_led_strip":true"#), "{state_str}");
+        assert!(state_str.contains(r#""has_front_mic":true"#), "{state_str}");
+        assert!(state_str.contains(r#""led_strip_rgb":[12,34,56]"#), "{state_str}");
+        sbx_core_free(h_ae5);
+
+        let sbz = CString::new("sbz").unwrap();
+        let h_sbz = sbx_core_new_with_model(std::ptr::null(), true, sbz.as_ptr());
+        let sbz_ptr = sbx_core_state_json(h_sbz);
+        let sbz_str = unsafe { CStr::from_ptr(sbz_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(sbz_ptr);
+        assert!(sbz_str.contains(r#""has_hp_gain":false"#), "{sbz_str}");
+        assert!(sbz_str.contains(r#""has_sound_filter":false"#), "{sbz_str}");
+        assert!(sbz_str.contains(r#""has_front_mic":true"#), "{sbz_str}");
+        sbx_core_free(h_sbz);
     }
 }

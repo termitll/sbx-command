@@ -1,9 +1,9 @@
 %global debug_package %{nil}
 
 Name:           sbx-command-kde
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?distro_tag}%{!?distro_tag:%{?dist}}
-Summary:        Sound Blaster AE-7 Command Control Center for KDE Plasma 6 (Qt 6 + ALSA)
+Summary:        Sound Blaster Command Control Center for KDE Plasma 6 (Qt 6 + ALSA)
 
 License:        GPL-2.0-or-later
 URL:            https://github.com/termitll/soundblaster-ae7-command
@@ -27,11 +27,12 @@ Recommends:     dkms gcc make curl patch linux-firmware plasma-breeze
 
 %description
 Native Rust Core + Qt 6 (KDE Plasma 6 Breeze) + ALSA control center replicating
-Sound Blaster Command for the Creative Sound Blaster AE-7 (CA0132 HDA codec)
-on Linux, with zero GTK runtime dependencies.
+Sound Blaster Command for Creative Sound Blaster AE-7, AE-5 / AE-5 Plus /
+Pure Edition, and Sound Blaster Z / Z SE (CA0132 HDA codec) on Linux,
+with zero GTK runtime dependencies.
 Includes SBX Acoustic Engine, 10-band EQ + Preamp, Headphone Gain,
-SABRE DAC Filters, Direct Mode, CrystalVoice, PipeWire/WirePlumber fix,
-and optional DKMS kernel driver extension patches.
+SABRE DAC Filters, AE-5 RGB LED Strip, Direct Mode, CrystalVoice,
+PipeWire/WirePlumber fix, and optional DKMS kernel driver extension patches.
 
 %prep
 %setup -q -n %{name}-%{version}
@@ -87,5 +88,7 @@ done
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/52-ae7-kde.conf
 
 %changelog
+* Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.2.0-1
+- Add Sound BlasterX AE-5 Plus / Pure Edition (RGB LED + 3 inputs) and Sound Blaster Z SE support
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.1.0-1
 - Initial KDE Plasma 6 (Qt 6 + Rust Core) RPM package for Fedora and openSUSE

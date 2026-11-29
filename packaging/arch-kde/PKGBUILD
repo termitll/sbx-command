@@ -1,8 +1,8 @@
 # Maintainer: Contributors <termitll@users.noreply.github.com>
 pkgname=sbx-command-kde
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
-pkgdesc="Sound Blaster AE-7 Command Control Center for KDE Plasma 6 (Qt 6 + ALSA)"
+pkgdesc="Sound Blaster Command Control Center for KDE Plasma 6 (AE-7, AE-5 Plus, Z SE)"
 arch=('x86_64')
 url="https://github.com/termitll/soundblaster-ae7-command"
 license=('GPL-2.0-or-later')

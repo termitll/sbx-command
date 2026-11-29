@@ -4,9 +4,18 @@ use std::rc::Rc;
 
 use gtk4::prelude::*;
 use gtk4::{
-    Box as GtkBox, Button, DropDown, Grid, Label, Orientation, Scale, ScrolledWindow, StringList,
-    Switch,
+    Box as GtkBox, Button, DropDown, FlowBox, Grid, Label, Orientation, Scale, ScrolledWindow,
+    StringList, Switch,
 };
+
+const LED_PRESET_COLORS: [(u8, u8, u8); 6] = [
+    (255, 30, 38),
+    (0, 229, 255),
+    (0, 220, 120),
+    (255, 170, 0),
+    (255, 255, 255),
+    (0, 0, 0),
+];
 
 use crate::alsa_backend::ControlOp;
 use crate::i18n::text;
@@ -26,8 +35,22 @@ pub struct PlaybackTabRefs {
     direct_mode_sw: Switch,
     hp_gain_dd: DropDown,
     filter_dd: DropDown,
+    dac_hint: Label,
     test_btn: Button,
     test_status: Label,
+
+    led_card: GtkBox,
+    led_hdr: Label,
+    led_hint: Label,
+    led_count_lbl: Label,
+    led_count_scale: Scale,
+    led_count_val: Label,
+    led_color_lbl: Label,
+    led_hex_lbl: Label,
+    led_preset_btns: Vec<Button>,
+    led_r_scale: Scale,
+    led_g_scale: Scale,
+    led_b_scale: Scale,
 
     spk_hdr: Label,
     lbl_spk_cfg: Label,
@@ -96,6 +119,12 @@ pub fn build_playback_tab(
     let lbl_dac_filter = add_grid_row(&grid, 4, &filter_dd);
     routing_card.append(&grid);
 
+    let dac_hint = Label::new(None);
+    dac_hint.set_halign(gtk4::Align::Start);
+    dac_hint.set_wrap(true);
+    dac_hint.add_css_class("sbx-muted");
+    routing_card.append(&dac_hint);
+
     let test_row = GtkBox::new(Orientation::Horizontal, 10);
     let test_btn = Button::new();
     test_btn.add_css_class("sbx-accent-btn");
@@ -127,6 +156,94 @@ pub fn build_playback_tab(
     test_row.append(&test_status);
     routing_card.append(&test_row);
     root.append(&routing_card);
+
+    // AE-5 / AE-5 Plus RGB LED Strip (shown dynamically when card exposes LED Strip kcontrols)
+    let led_card = GtkBox::new(Orientation::Vertical, 10);
+    led_card.add_css_class("sbx-card");
+    let led_hdr = Label::new(None);
+    led_hdr.set_halign(gtk4::Align::Start);
+    led_hdr.add_css_class("sbx-card-title");
+    let led_hint = Label::new(None);
+    led_hint.set_halign(gtk4::Align::Start);
+    led_hint.set_wrap(true);
+    led_hint.add_css_class("sbx-muted");
+    led_card.append(&led_hdr);
+    led_card.append(&led_hint);
+
+    let led_presets_flow = FlowBox::builder()
+        .selection_mode(gtk4::SelectionMode::None)
+        .min_children_per_line(3)
+        .max_children_per_line(6)
+        .row_spacing(6)
+        .column_spacing(6)
+        .build();
+    let mut led_preset_btns = Vec::new();
+    for &(r, g, b) in &LED_PRESET_COLORS {
+        let btn = Button::with_label("");
+        let dispatch = dispatch.clone();
+        btn.connect_clicked(move |_| dispatch(ControlOp::LedStripColor(r, g, b)));
+        led_presets_flow.insert(&btn, -1);
+        led_preset_btns.push(btn);
+    }
+    led_card.append(&led_presets_flow);
+
+    let led_count_row = GtkBox::new(Orientation::Horizontal, 10);
+    let led_count_lbl = Label::new(None);
+    led_count_lbl.set_width_chars(24);
+    led_count_lbl.set_halign(gtk4::Align::Start);
+    let led_count_scale = Scale::with_range(Orientation::Horizontal, 1.0, 100.0, 1.0);
+    led_count_scale.set_hexpand(true);
+    let led_count_val = Label::new(Some("20/100"));
+    led_count_val.set_width_chars(8);
+    led_count_val.add_css_class("sbx-value");
+    {
+        let dispatch = dispatch.clone();
+        let syncing = syncing.clone();
+        let led_count_val = led_count_val.clone();
+        led_count_scale.connect_value_changed(move |sc| {
+            let count = sc.value().round() as i64;
+            led_count_val.set_text(&format!("{count}/100"));
+            if !*syncing.borrow() {
+                dispatch(ControlOp::LedStripCount(count));
+            }
+        });
+    }
+    led_count_row.append(&led_count_lbl);
+    led_count_row.append(&led_count_scale);
+    led_count_row.append(&led_count_val);
+    led_card.append(&led_count_row);
+
+    let led_color_hdr = GtkBox::new(Orientation::Horizontal, 10);
+    let led_color_lbl = Label::new(None);
+    led_color_lbl.set_hexpand(true);
+    led_color_lbl.set_halign(gtk4::Align::Start);
+    let led_hex_lbl = Label::new(Some("#FF1E26"));
+    led_hex_lbl.add_css_class("sbx-value");
+    led_color_hdr.append(&led_color_lbl);
+    led_color_hdr.append(&led_hex_lbl);
+    led_card.append(&led_color_hdr);
+
+    let led_r_scale = make_led_rgb_scale(&led_card, "R");
+    let led_g_scale = make_led_rgb_scale(&led_card, "G");
+    let led_b_scale = make_led_rgb_scale(&led_card, "B");
+    for sc in [&led_r_scale, &led_g_scale, &led_b_scale] {
+        let dispatch = dispatch.clone();
+        let syncing = syncing.clone();
+        let rs = led_r_scale.clone();
+        let gs = led_g_scale.clone();
+        let bs = led_b_scale.clone();
+        let hex = led_hex_lbl.clone();
+        sc.connect_value_changed(move |_| {
+            let r = rs.value().round().clamp(0.0, 255.0) as u8;
+            let g = gs.value().round().clamp(0.0, 255.0) as u8;
+            let b = bs.value().round().clamp(0.0, 255.0) as u8;
+            hex.set_text(&format!("#{r:02X}{g:02X}{b:02X}"));
+            if !*syncing.borrow() {
+                dispatch(ControlOp::LedStripColor(r, g, b));
+            }
+        });
+    }
+    root.append(&led_card);
 
     // Speaker Configuration & Bass Redirection
     let spk_card = GtkBox::new(Orientation::Vertical, 10);
@@ -304,8 +421,21 @@ pub fn build_playback_tab(
         direct_mode_sw,
         hp_gain_dd,
         filter_dd,
+        dac_hint,
         test_btn,
         test_status,
+        led_card,
+        led_hdr,
+        led_hint,
+        led_count_lbl,
+        led_count_scale,
+        led_count_val,
+        led_color_lbl,
+        led_hex_lbl,
+        led_preset_btns,
+        led_r_scale,
+        led_g_scale,
+        led_b_scale,
         spk_hdr,
         lbl_spk_cfg,
         lbl_full_front,
@@ -342,8 +472,19 @@ impl PlaybackTabRefs {
         self.lbl_direct_mode.set_text(t.pb_direct_mode);
         self.lbl_hp_gain.set_text(t.pb_hp_gain);
         self.lbl_dac_filter.set_text(t.pb_dac_filter);
+        self.dac_hint.set_text(t.pb_dac_missing);
+        self.dac_hint
+            .set_visible(!s.caps.has_hp_gain && !s.caps.has_sound_filter);
         self.test_btn.set_label(t.pb_test_btn);
         self.test_status.set_text("");
+
+        self.led_hdr.set_text(t.pb_led_title);
+        self.led_hint.set_text(t.pb_led_hint);
+        self.led_count_lbl.set_text(t.pb_led_count);
+        self.led_color_lbl.set_text(t.pb_led_color);
+        for (idx, btn) in self.led_preset_btns.iter().enumerate() {
+            btn.set_label(t.pb_led_presets[idx]);
+        }
 
         self.output_dd
             .set_model(Some(&StringList::new(&t.output_targets)));
@@ -382,8 +523,25 @@ impl PlaybackTabRefs {
         self.output_dd.set_selected(s.output_target as u32);
         self.auto_detect_sw.set_active(s.hp_auto_detect);
         self.direct_mode_sw.set_active(s.direct_mode);
+        self.hp_gain_dd.set_sensitive(s.caps.has_hp_gain);
         self.hp_gain_dd.set_selected(s.headphone_gain as u32);
+        self.filter_dd.set_sensitive(s.caps.has_sound_filter);
         self.filter_dd.set_selected(s.sound_filter as u32);
+        self.dac_hint.set_text(t.pb_dac_missing);
+        self.dac_hint
+            .set_visible(!s.caps.has_hp_gain && !s.caps.has_sound_filter);
+
+        self.led_card.set_visible(s.caps.has_led_strip);
+        self.led_count_scale.set_value(s.led_strip_count as f64);
+        self.led_count_val
+            .set_text(&format!("{}/100", s.led_strip_count));
+        self.led_r_scale.set_value(s.led_strip_rgb[0] as f64);
+        self.led_g_scale.set_value(s.led_strip_rgb[1] as f64);
+        self.led_b_scale.set_value(s.led_strip_rgb[2] as f64);
+        self.led_hex_lbl.set_text(&format!(
+            "#{:02X}{:02X}{:02X}",
+            s.led_strip_rgb[0], s.led_strip_rgb[1], s.led_strip_rgb[2]
+        ));
         self.spk_cfg_dd.set_selected(s.speaker_cfg as u32);
         self.full_front_sw.set_active(s.full_range_front);
         self.full_rear_sw.set_active(s.full_range_rear);
@@ -428,6 +586,19 @@ fn header_lbl() -> Label {
     lbl.set_halign(gtk4::Align::Start);
     lbl.add_css_class("sbx-muted");
     lbl
+}
+
+fn make_led_rgb_scale(parent: &GtkBox, tag: &str) -> Scale {
+    let row = GtkBox::new(Orientation::Horizontal, 10);
+    let lbl = Label::new(Some(tag));
+    lbl.set_width_chars(4);
+    lbl.set_halign(gtk4::Align::Start);
+    let scale = Scale::with_range(Orientation::Horizontal, 0.0, 255.0, 1.0);
+    scale.set_hexpand(true);
+    row.append(&lbl);
+    row.append(&scale);
+    parent.append(&row);
+    scale
 }
 
 fn wire_dd<F>(dd: &DropDown, dispatch: &Rc<dyn Fn(ControlOp)>, syncing: &Rc<RefCell<bool>>, op: F)

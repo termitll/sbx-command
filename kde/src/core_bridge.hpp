@@ -14,7 +14,10 @@ struct OpOutcome {
 
 class CoreBridge {
 public:
-    CoreBridge(const QString& preferredCard, bool forceDemo);
+    CoreBridge(
+        const QString& preferredCard,
+        bool forceDemo,
+        const QString& demoModel = QStringLiteral("ae7"));
     ~CoreBridge();
 
     CoreBridge(const CoreBridge&) = delete;
@@ -30,6 +33,7 @@ public:
 
     OpOutcome applyOp(const QString& opName, const QJsonValue& value);
     OpOutcome applyOpPair(const QString& opName, int index, qint64 value);
+    OpOutcome applyLedRgb(int r, int g, int b);
     OpOutcome applyProfile(const QJsonObject& profile);
     OpOutcome saveProfile(const QString& name) const;
 
