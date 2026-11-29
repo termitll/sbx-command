@@ -159,3 +159,7 @@ cmake --build kde/build -j"$(nproc)"
 
 ## License
 GPL-2.0-or-later
+
+---
+
+**Disclaimer:** This is an independent, unofficial open-source project and is not affiliated with, endorsed by, or sponsored by Creative Technology Ltd. Sound Blaster is a registered trademark of Creative Technology Ltd.
