@@ -43,7 +43,7 @@ case "$VARIANT" in
     ;;
 esac
 
-PKG_VER="0.5.0"
+PKG_VER="0.5.1"
 PKG_REV="1"
 DISTRO_TAG=""
 if [[ -r /etc/os-release ]]; then

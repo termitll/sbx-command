@@ -334,6 +334,7 @@ QWidget* MainWindow::buildHeader() {
     row->addStretch(1);
 
     statusBadge_ = new QLabel();
+    statusBadge_->setTextFormat(Qt::PlainText);
     row->addWidget(statusBadge_);
 
     themeLbl_ = new QLabel();
@@ -386,6 +387,7 @@ QWidget* MainWindow::buildSidebar() {
     brandCol->setContentsMargins(10, 10, 10, 10);
     brandCol->setSpacing(6);
     brandTitle_ = new QLabel(QStringLiteral("SOUND BLASTER"));
+    brandTitle_->setTextFormat(Qt::PlainText);
     brandTitle_->setObjectName(QStringLiteral("sbxCardTitle"));
     brandTitle_->setWordWrap(true);
     modeBadge_ = new QLabel();
@@ -423,6 +425,7 @@ QWidget* MainWindow::buildSidebar() {
     col->addStretch(1);
 
     sidebarHwLbl_ = new QLabel();
+    sidebarHwLbl_->setTextFormat(Qt::PlainText);
     sidebarHwLbl_->setObjectName(QStringLiteral("sbxMuted"));
     sidebarHwLbl_->setWordWrap(true);
     col->addWidget(sidebarHwLbl_);
@@ -1593,8 +1596,10 @@ void MainWindow::refreshDiagnosticsAndRaw(const QJsonObject&) {
         auto* col = new QVBoxLayout();
         col->setSpacing(1);
         auto* title = new QLabel(item.value(QStringLiteral("title")).toString());
+        title->setTextFormat(Qt::PlainText);
         title->setObjectName(QStringLiteral("sbxCardTitle"));
         auto* detail = new QLabel(item.value(QStringLiteral("detail")).toString());
+        detail->setTextFormat(Qt::PlainText);
         detail->setObjectName(QStringLiteral("sbxMuted"));
         detail->setWordWrap(true);
         col->addWidget(title);
@@ -1611,10 +1616,13 @@ void MainWindow::refreshDiagnosticsAndRaw(const QJsonObject&) {
         QJsonObject item = v.toObject();
         auto* row = new QHBoxLayout();
         auto* name = new QLabel(item.value(QStringLiteral("name")).toString());
+        name->setTextFormat(Qt::PlainText);
         auto* kind = new QLabel(item.value(QStringLiteral("kind")).toString());
+        kind->setTextFormat(Qt::PlainText);
         kind->setObjectName(QStringLiteral("sbxMuted"));
         kind->setMinimumWidth(120);
         auto* val = new QLabel(item.value(QStringLiteral("summary")).toString());
+        val->setTextFormat(Qt::PlainText);
         val->setObjectName(QStringLiteral("sbxValue"));
         val->setMinimumWidth(90);
         val->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -1663,7 +1671,8 @@ void MainWindow::syncUi() {
         modeBadge_->setStyleSheet(badgeStyle(QStringLiteral("Info"), isDark_));
     } else {
         int cardIdx = s.value(QStringLiteral("card_index")).toInt(0);
-        modeBadge_->setText(QStringLiteral("%1 (hw:%2)").arg(tStr("badge_live_prefix")).arg(cardIdx));
+        modeBadge_->setText(
+            QStringLiteral("%1 (hw:%2)").arg(tStr("badge_live_prefix"), QString::number(cardIdx)));
         modeBadge_->setStyleSheet(badgeStyle(QStringLiteral("Ok"), isDark_));
     }
     const bool extOk = caps.value(QStringLiteral("has_eq_preamp")).toBool() &&

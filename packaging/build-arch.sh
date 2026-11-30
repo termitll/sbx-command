@@ -39,7 +39,7 @@ else
   INSTALL_NAME="sbx-command.install"
 fi
 
-PKG_VER="0.5.0"
+PKG_VER="0.5.1"
 OUT_DIR="$REPO_DIR/dist"
 
 if [[ "$(id -u)" -eq 0 ]]; then
@@ -80,7 +80,9 @@ EOF
 fi
 
 tar -C "$STAGE" -czf "$BUILD_DIR/${PKG_NAME}-${PKG_VER}.tar.gz" "${PKG_NAME}-${PKG_VER}"
+TAR_SHA="$(sha256sum "$BUILD_DIR/${PKG_NAME}-${PKG_VER}.tar.gz" | awk '{print $1}')"
 cp "$ARCH_DIR/PKGBUILD" "$BUILD_DIR/PKGBUILD"
+sed -i "s/^sha256sums=.*/sha256sums=('$TAR_SHA')/" "$BUILD_DIR/PKGBUILD"
 cp "$ARCH_DIR/$INSTALL_NAME" "$BUILD_DIR/$INSTALL_NAME"
 
 echo "[2/3] Running makepkg..."

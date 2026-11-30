@@ -7,7 +7,7 @@ use gtk4::gio;
 use gtk4::prelude::SettingsExt;
 use serde::{Deserialize, Serialize};
 
-use crate::profiles::config_dir;
+use crate::profiles::{config_dir, write_file_atomic_private, xdg_config_root};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ThemePreference {
@@ -261,12 +261,14 @@ pub struct AppSettings {
     pub lang: LangPreference,
 }
 
-pub fn settings_path() -> PathBuf {
-    config_dir().join("settings.json")
+pub fn settings_path() -> Option<PathBuf> {
+    config_dir().map(|d| d.join("settings.json"))
 }
 
 pub fn load_settings() -> AppSettings {
-    let path = settings_path();
+    let Some(path) = settings_path() else {
+        return AppSettings::default();
+    };
     fs::read_to_string(path)
         .ok()
         .and_then(|raw| serde_json::from_str(&raw).ok())
@@ -274,12 +276,11 @@ pub fn load_settings() -> AppSettings {
 }
 
 pub fn save_settings(settings: &AppSettings) {
-    let dir = config_dir();
-    if fs::create_dir_all(&dir).is_err() {
+    let Some(path) = settings_path() else {
         return;
-    }
+    };
     if let Ok(json) = serde_json::to_string_pretty(settings) {
-        let _ = fs::write(settings_path(), json);
+        let _ = write_file_atomic_private(&path, json.as_bytes());
     }
 }
 
@@ -330,10 +331,7 @@ pub fn detect_system_lang() -> Lang {
     }
 
     // 2. XDG / KDE Plasma 6 user locale configs (~/.config/plasma-localerc, user-dirs.locale)
-    let xdg_cfg = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")));
-    if let Some(cfg_dir) = xdg_cfg {
+    if let Some(cfg_dir) = xdg_config_root() {
         if let Some(lang) = read_locale_file(&cfg_dir.join("plasma-localerc"), &["Language", "LANG"]) {
             return lang;
         }

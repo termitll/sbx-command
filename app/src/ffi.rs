@@ -5,6 +5,7 @@
 //! - `SbxCoreHandle*` returned by `sbx_core_new*` MUST be released with `sbx_core_free`.
 
 use std::ffi::{CStr, CString, c_char};
+use std::sync::Mutex;
 
 use serde::Serialize;
 
@@ -18,12 +19,16 @@ use crate::model::{
 use crate::profiles::{load_all_profiles, save_custom_profile};
 use crate::settings::{AppSettings, Lang, LangPreference, load_settings, save_settings};
 
-/// Opaque backend handle owned by the KDE/Qt6 frontend via C FFI.
-pub struct SbxCoreHandle {
+struct CoreInner {
     backend: Box<dyn AudioBackend>,
     preferred_card: Option<String>,
     force_demo: bool,
     demo_model: CardModel,
+}
+
+/// Thread-safe opaque backend handle owned by the KDE/Qt6 frontend via C FFI.
+pub struct SbxCoreHandle {
+    inner: Mutex<CoreInner>,
 }
 
 #[derive(Serialize)]
@@ -147,10 +152,12 @@ pub extern "C" fn sbx_core_new_with_model(
     let model = parse_demo_model(demo_model);
     let backend = create_backend_with_demo_model(pref.as_deref(), force_demo, model);
     Box::into_raw(Box::new(SbxCoreHandle {
-        backend,
-        preferred_card: pref,
-        force_demo,
-        demo_model: model,
+        inner: Mutex::new(CoreInner {
+            backend,
+            preferred_card: pref,
+            force_demo,
+            demo_model: model,
+        }),
     }))
 }
 
@@ -171,23 +178,34 @@ pub extern "C" fn sbx_core_free(handle: *mut SbxCoreHandle) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_rescan(handle: *mut SbxCoreHandle) {
-    // SAFETY: Caller guarantees exclusive mutable access to a live `SbxCoreHandle` (all GUI calls run on the Qt main thread).
-    if let Some(h) = unsafe { handle.as_mut() } {
-        h.backend =
-            create_backend_with_demo_model(h.preferred_card.as_deref(), h.force_demo, h.demo_model);
+    // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle` prevents concurrent `&mut` aliasing across threads.
+    if let Some(h) = unsafe { (handle as *const SbxCoreHandle).as_ref() } {
+        if let Ok(mut guard) = h.inner.lock() {
+            guard.backend = create_backend_with_demo_model(
+                guard.preferred_card.as_deref(),
+                guard.force_demo,
+                guard.demo_model,
+            );
+        }
     }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_state_json(handle: *const SbxCoreHandle) -> *mut c_char {
-    // SAFETY: Shared borrow on a live `SbxCoreHandle` from the Qt main thread.
+    // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle`.
     let Some(h) = (unsafe { handle.as_ref() }) else {
         return into_c_json(&OpResult {
             ok: false,
             error: Some("Null core handle".to_string()),
         });
     };
-    let state = h.backend.state();
+    let Ok(guard) = h.inner.lock() else {
+        return into_c_json(&OpResult {
+            ok: false,
+            error: Some("Core lock poisoned".to_string()),
+        });
+    };
+    let state = guard.backend.state();
     let payload = StatePayload {
         state,
         master_percent: master_percent(state.master_vol, state.master_vol_max),
@@ -204,15 +222,18 @@ pub extern "C" fn sbx_core_apply_op_json(
     handle: *mut SbxCoreHandle,
     op_json: *const c_char,
 ) -> *mut c_char {
-    // SAFETY: Caller passes a valid mutable `SbxCoreHandle` pointer from `sbx_core_new*` on the UI thread.
-    let Some(h) = (unsafe { handle.as_mut() }) else {
+    // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle` avoids `&mut` alias UB.
+    let Some(h) = (unsafe { (handle as *const SbxCoreHandle).as_ref() }) else {
         return op_result_ptr(Err("Null core handle".to_string()));
     };
     let Some(raw) = cstr_opt(op_json) else {
         return op_result_ptr(Err("Empty ControlOp JSON".to_string()));
     };
+    let Ok(mut guard) = h.inner.lock() else {
+        return op_result_ptr(Err("Core lock poisoned".to_string()));
+    };
     match serde_json::from_str::<ControlOp>(&raw) {
-        Ok(op) => op_result_ptr(h.backend.apply(op)),
+        Ok(op) => op_result_ptr(guard.backend.apply(op)),
         Err(e) => op_result_ptr(Err(format!("Invalid ControlOp JSON: {e}"))),
     }
 }
@@ -222,21 +243,27 @@ pub extern "C" fn sbx_core_diagnostics_json(
     handle: *const SbxCoreHandle,
     lang: *const c_char,
 ) -> *mut c_char {
-    // SAFETY: Shared borrow of live `SbxCoreHandle` on the UI thread.
+    // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle`.
     let Some(h) = (unsafe { handle.as_ref() }) else {
         return into_c_json(&Vec::<()>::new());
     };
-    let items = collect_diagnostics(h.backend.state(), parse_lang(lang));
+    let Ok(guard) = h.inner.lock() else {
+        return into_c_json(&Vec::<()>::new());
+    };
+    let items = collect_diagnostics(guard.backend.state(), parse_lang(lang));
     into_c_json(&items)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_raw_controls_json(handle: *const SbxCoreHandle) -> *mut c_char {
-    // SAFETY: Shared borrow of live `SbxCoreHandle` on the UI thread.
+    // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle`.
     let Some(h) = (unsafe { handle.as_ref() }) else {
         return into_c_json(&Vec::<()>::new());
     };
-    let raw = h.backend.raw_controls();
+    let Ok(guard) = h.inner.lock() else {
+        return into_c_json(&Vec::<()>::new());
+    };
+    let raw = guard.backend.raw_controls();
     into_c_json(&raw)
 }
 
@@ -258,14 +285,18 @@ pub extern "C" fn sbx_core_apply_profile_json(
     handle: *mut SbxCoreHandle,
     profile_json: *const c_char,
 ) -> *mut c_char {
-    let Some(h) = (unsafe { handle.as_mut() }) else {
+    // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle`.
+    let Some(h) = (unsafe { (handle as *const SbxCoreHandle).as_ref() }) else {
         return op_result_ptr(Err("Null core handle".to_string()));
     };
     let Some(raw) = cstr_opt(profile_json) else {
         return op_result_ptr(Err("Empty SbxProfile JSON".to_string()));
     };
+    let Ok(mut guard) = h.inner.lock() else {
+        return op_result_ptr(Err("Core lock poisoned".to_string()));
+    };
     match serde_json::from_str::<SbxProfile>(&raw) {
-        Ok(profile) => op_result_ptr(h.backend.apply_profile(&profile)),
+        Ok(profile) => op_result_ptr(guard.backend.apply_profile(&profile)),
         Err(e) => op_result_ptr(Err(format!("Invalid SbxProfile JSON: {e}"))),
     }
 }
@@ -275,14 +306,17 @@ pub extern "C" fn sbx_core_save_profile_json(
     handle: *const SbxCoreHandle,
     name: *const c_char,
 ) -> *mut c_char {
-    // SAFETY: Shared borrow of live `SbxCoreHandle` on the UI thread.
+    // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle`.
     let Some(h) = (unsafe { handle.as_ref() }) else {
         return op_result_ptr(Err("Null core handle".to_string()));
     };
     let Some(profile_name) = cstr_opt(name) else {
         return op_result_ptr(Err("Empty profile name".to_string()));
     };
-    let prof = h.backend.state().to_profile(&profile_name);
+    let Ok(guard) = h.inner.lock() else {
+        return op_result_ptr(Err("Core lock poisoned".to_string()));
+    };
+    let prof = guard.backend.state().to_profile(&profile_name);
     op_result_ptr(save_custom_profile(&prof))
 }
 
@@ -426,5 +460,48 @@ mod ffi_tests {
         assert!(fx_str.contains(r#""has_sbx_dsp":false"#), "{fx_str}");
         assert!(fx_str.contains(r#""side_vol":55"#), "{fx_str}");
         sbx_core_free(h_fxv2);
+    }
+
+    #[test]
+    fn ffi_enforces_ae9_capture_guard_and_thread_safety() {
+        #[derive(Clone, Copy)]
+        struct SendHandle(*mut SbxCoreHandle);
+        impl SendHandle {
+            fn get(self) -> *mut SbxCoreHandle {
+                self.0
+            }
+        }
+        unsafe impl Send for SendHandle {}
+        unsafe impl Sync for SendHandle {}
+
+        let ae9 = CString::new("ae9").unwrap();
+        let h_ae9 = sbx_core_new_with_model(std::ptr::null(), true, ae9.as_ptr());
+        let cap_op = CString::new(r#"{"CaptureVol":50}"#).unwrap();
+        let cap_res_ptr = sbx_core_apply_op_json(h_ae9, cap_op.as_ptr());
+        let cap_res = unsafe { CStr::from_ptr(cap_res_ptr) }
+            .to_string_lossy()
+            .into_owned();
+        sbx_core_string_free(cap_res_ptr);
+        assert!(cap_res.contains(r#""ok":false"#), "{cap_res}");
+
+        let shared = SendHandle(h_ae9);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                let h = shared;
+                scope.spawn(move || {
+                    let ptr = h.get();
+                    let s_ptr = sbx_core_state_json(ptr);
+                    assert!(!s_ptr.is_null());
+                    sbx_core_string_free(s_ptr);
+
+                    let op = CString::new(r#"{"MasterVol":70}"#).unwrap();
+                    let r_ptr = sbx_core_apply_op_json(ptr, op.as_ptr());
+                    assert!(!r_ptr.is_null());
+                    sbx_core_string_free(r_ptr);
+                });
+            }
+        });
+
+        sbx_core_free(h_ae9);
     }
 }

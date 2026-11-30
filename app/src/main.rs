@@ -39,7 +39,12 @@ fn main() {
             }
             "--check" => headless_check = true,
             "--card" => {
-                preferred_card = args.next();
+                if let Some(c) = args.next() {
+                    preferred_card = Some(c);
+                } else {
+                    eprintln!("Missing value for --card");
+                    std::process::exit(2);
+                }
             }
             "--lang" => {
                 if let Some(l) = args.next() {
@@ -51,6 +56,9 @@ fn main() {
                         );
                         std::process::exit(2);
                     }
+                } else {
+                    eprintln!("Missing value for --lang");
+                    std::process::exit(2);
                 }
             }
             "--help" | "-h" => {
@@ -98,22 +106,45 @@ fn main() {
         println!("Loaded {} SBX profiles.", profiles.len());
         if state.is_demo {
             if state.caps.has_output_select {
-                let _ = backend.apply(ControlOp::OutputTarget(1));
+                if let Err(e) = backend.apply(ControlOp::OutputTarget(1)) {
+                    eprintln!("Demo OutputTarget self-check failed: {e}");
+                    std::process::exit(1);
+                }
             }
             if state.caps.has_direct_mode {
-                let _ = backend.apply(ControlOp::DirectMode(true));
-                assert!(backend.state().direct_mode);
-                assert!(!backend.state().out_fx_enabled);
+                if let Err(e) = backend.apply(ControlOp::DirectMode(true)) {
+                    eprintln!("Demo DirectMode self-check failed: {e}");
+                    std::process::exit(1);
+                }
+                if !backend.state().direct_mode || backend.state().out_fx_enabled {
+                    eprintln!("Demo DirectMode state check failed");
+                    std::process::exit(1);
+                }
             }
             if state.caps.has_side_channel {
-                backend.apply(ControlOp::SideVol(55)).unwrap();
-                assert_eq!(backend.state().side_vol, 55);
+                if let Err(e) = backend.apply(ControlOp::SideVol(55)) {
+                    eprintln!("Demo SideVol self-check failed: {e}");
+                    std::process::exit(1);
+                }
+                if backend.state().side_vol != 55 {
+                    eprintln!("Demo SideVol state check failed");
+                    std::process::exit(1);
+                }
             }
             if state.caps.has_led_strip {
-                backend.apply(ControlOp::LedStripColor(0, 229, 255)).unwrap();
-                backend.apply(ControlOp::LedStripCount(24)).unwrap();
-                assert_eq!(backend.state().led_strip_rgb, [0, 229, 255]);
-                assert_eq!(backend.state().led_strip_count, 24);
+                if let Err(e) = backend
+                    .apply(ControlOp::LedStripColor(0, 229, 255))
+                    .and_then(|()| backend.apply(ControlOp::LedStripCount(24)))
+                {
+                    eprintln!("Demo LED self-check failed: {e}");
+                    std::process::exit(1);
+                }
+                if backend.state().led_strip_rgb != [0, 229, 255]
+                    || backend.state().led_strip_count != 24
+                {
+                    eprintln!("Demo LED state check failed");
+                    std::process::exit(1);
+                }
             }
         }
         return;

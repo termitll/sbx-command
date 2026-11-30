@@ -90,7 +90,7 @@ pub enum ControlOp {
 
 /// Frontend-agnostic control surface implemented by both live ALSA hardware (`AlsaHardwareBackend`)
 /// and the offline card simulator (`SimulatedBackend`).
-pub trait AudioBackend {
+pub trait AudioBackend: Send {
     fn state(&self) -> &Ae7State;
     fn refresh(&mut self) -> Result<(), String>;
     fn apply(&mut self, op: ControlOp) -> Result<(), String>;
@@ -316,13 +316,15 @@ impl AlsaHardwareBackend {
     }
 
     fn write_enum(&self, name: &str, idx: usize) -> Result<(), String> {
+        let idx_u32 = u32::try_from(idx)
+            .map_err(|_| format!("Enum index {idx} out of u32 range for '{name}'"))?;
         let hctl = self.open_hctl()?;
         let id = make_mixer_id(name);
         let elem = hctl
             .find_elem(&id)
             .ok_or_else(|| format!("Control '{name}' not exposed by kernel driver"))?;
         let mut val = ElemValue::new(ElemType::Enumerated).map_err(|e| e.to_string())?;
-        val.set_enumerated(0, idx as u32);
+        val.set_enumerated(0, idx_u32);
         elem.write(&val).map_err(|e| format!("Failed writing '{name}': {e}"))?;
         Ok(())
     }
@@ -753,6 +755,7 @@ impl AudioBackend for AlsaHardwareBackend {
     }
 
     fn apply(&mut self, op: ControlOp) -> Result<(), String> {
+        validate_op_capabilities(&self.state, op)?;
         match op {
             ControlOp::MasterVol(v) => {
                 self.write_resolved_int(
@@ -1087,27 +1090,7 @@ impl AudioBackend for AlsaHardwareBackend {
     }
 
     fn apply_profile(&mut self, profile: &SbxProfile) -> Result<(), String> {
-        self.apply(ControlOp::OutFxEnable(profile.out_fx_enabled))?;
-        self.apply(ControlOp::SurroundOn(profile.surround_on))?;
-        self.apply(ControlOp::SurroundLevel(profile.surround_level))?;
-        self.apply(ControlOp::CrystalizerOn(profile.crystalizer_on))?;
-        self.apply(ControlOp::CrystalizerLevel(profile.crystalizer_level))?;
-        self.apply(ControlOp::XBassOn(profile.xbass_on))?;
-        self.apply(ControlOp::XBassLevel(profile.xbass_level))?;
-        self.apply(ControlOp::XBassXover(profile.xbass_xover_step))?;
-        self.apply(ControlOp::SmartVolOn(profile.smart_vol_on))?;
-        self.apply(ControlOp::SmartVolLevel(profile.smart_vol_level))?;
-        self.apply(ControlOp::SmartVolMode(profile.smart_vol_mode))?;
-        self.apply(ControlOp::DialogPlusOn(profile.dialog_plus_on))?;
-        self.apply(ControlOp::DialogPlusLevel(profile.dialog_plus_level))?;
-        self.apply(ControlOp::EqOn(profile.eq_on))?;
-        if self.state.caps.has_eq_preamp {
-            self.apply(ControlOp::EqPreampDb(profile.eq_preamp_db))?;
-        }
-        for (i, &db) in profile.eq_bands_db.iter().enumerate() {
-            self.apply(ControlOp::EqBandDb(i, db))?;
-        }
-        Ok(())
+        apply_profile_ops(self, profile)
     }
 
     fn raw_controls(&self) -> Vec<RawControlInfo> {
@@ -1438,6 +1421,7 @@ impl AudioBackend for SimulatedBackend {
     }
 
     fn apply(&mut self, op: ControlOp) -> Result<(), String> {
+        validate_op_capabilities(&self.state, op)?;
         let s = &mut self.state;
         match op {
             ControlOp::MasterVol(v) => s.master_vol = v.clamp(0, s.master_vol_max),
@@ -1561,28 +1545,7 @@ impl AudioBackend for SimulatedBackend {
     }
 
     fn apply_profile(&mut self, profile: &SbxProfile) -> Result<(), String> {
-        if !self.state.caps.has_sbx_dsp {
-            return Err("Hardware SBX DSP is not exposed by this card".to_string());
-        }
-        self.apply(ControlOp::OutFxEnable(profile.out_fx_enabled))?;
-        self.apply(ControlOp::SurroundOn(profile.surround_on))?;
-        self.apply(ControlOp::SurroundLevel(profile.surround_level))?;
-        self.apply(ControlOp::CrystalizerOn(profile.crystalizer_on))?;
-        self.apply(ControlOp::CrystalizerLevel(profile.crystalizer_level))?;
-        self.apply(ControlOp::XBassOn(profile.xbass_on))?;
-        self.apply(ControlOp::XBassLevel(profile.xbass_level))?;
-        self.apply(ControlOp::XBassXover(profile.xbass_xover_step))?;
-        self.apply(ControlOp::SmartVolOn(profile.smart_vol_on))?;
-        self.apply(ControlOp::SmartVolLevel(profile.smart_vol_level))?;
-        self.apply(ControlOp::SmartVolMode(profile.smart_vol_mode))?;
-        self.apply(ControlOp::DialogPlusOn(profile.dialog_plus_on))?;
-        self.apply(ControlOp::DialogPlusLevel(profile.dialog_plus_level))?;
-        self.apply(ControlOp::EqOn(profile.eq_on))?;
-        self.apply(ControlOp::EqPreampDb(profile.eq_preamp_db))?;
-        for (i, &db) in profile.eq_bands_db.iter().enumerate() {
-            self.apply(ControlOp::EqBandDb(i, db))?;
-        }
-        Ok(())
+        apply_profile_ops(self, profile)
     }
 
     fn raw_controls(&self) -> Vec<RawControlInfo> {
@@ -1699,6 +1662,141 @@ impl AudioBackend for SimulatedBackend {
         }
         out
     }
+}
+
+/// Enforces card capability flags and safety guards (including AE-9 Hazard 4 capture lock)
+/// at the backend boundary so UI masking cannot be bypassed via FFI or tampered configs.
+fn validate_op_capabilities(state: &Ae7State, op: ControlOp) -> Result<(), String> {
+    let caps = &state.caps;
+    let reject = |msg: &str| Err(msg.to_string());
+    match op {
+        ControlOp::OutputTarget(_) if !caps.has_output_select => {
+            reject("Output selection is unavailable on this card")
+        }
+        ControlOp::HpAutoDetect(_) if !caps.has_hp_auto_detect => {
+            reject("Headphone auto-detect is unavailable on this card")
+        }
+        ControlOp::DirectMode(_) if !caps.has_direct_mode && !caps.has_sbx_dsp => {
+            reject("Direct Mode / DSP bypass is unavailable on this card")
+        }
+        ControlOp::HeadphoneGain(_) if !caps.has_hp_gain => {
+            reject("Headphone Gain is not exposed on this card")
+        }
+        ControlOp::SoundFilter(_) if !caps.has_sound_filter => {
+            reject("DAC Sound Filter is not exposed on this card")
+        }
+        ControlOp::LedStripColor(..) | ControlOp::LedStripCount(_) if !caps.has_led_strip => {
+            reject("RGB LED Strip control is not exposed on this card")
+        }
+        ControlOp::SpeakerCfg(_) if !caps.has_speaker_cfg => {
+            reject("Speaker configuration is unavailable on this card")
+        }
+        ControlOp::FullRangeFront(_)
+        | ControlOp::FullRangeRear(_)
+        | ControlOp::BassRedirection(_)
+        | ControlOp::BassRedirectionXover(_)
+            if !caps.has_bass_redirection =>
+        {
+            reject("Bass redirection is unavailable on this card")
+        }
+        ControlOp::BassRedirectionSubGainDb(_) if !caps.has_sub_gain => {
+            reject("Subwoofer gain requires DKMS CA0132 driver extensions")
+        }
+        ControlOp::OutFxEnable(_)
+        | ControlOp::SurroundOn(_)
+        | ControlOp::SurroundLevel(_)
+        | ControlOp::CrystalizerOn(_)
+        | ControlOp::CrystalizerLevel(_)
+        | ControlOp::XBassOn(_)
+        | ControlOp::XBassLevel(_)
+        | ControlOp::XBassXover(_)
+        | ControlOp::SmartVolOn(_)
+        | ControlOp::SmartVolLevel(_)
+        | ControlOp::SmartVolMode(_)
+        | ControlOp::DialogPlusOn(_)
+        | ControlOp::DialogPlusLevel(_)
+            if !caps.has_sbx_dsp =>
+        {
+            reject("Hardware SBX DSP is not exposed by this card")
+        }
+        ControlOp::EqOn(_) | ControlOp::EqPreset(_) | ControlOp::EqBandDb(..)
+            if !caps.has_hardware_eq =>
+        {
+            reject("Hardware 10-band EQ is not exposed by this card")
+        }
+        ControlOp::EqPreampDb(_) if !caps.has_hardware_eq || !caps.has_eq_preamp => {
+            reject("Hardware EQ Preamp is unavailable on this card")
+        }
+        ControlOp::SpkCalVolDb(..) | ControlOp::SpkCalDelayMs(..)
+            if !caps.has_spk_calibration =>
+        {
+            reject("Speaker calibration requires DKMS CA0132 driver extensions")
+        }
+        ControlOp::InputSource(_)
+        | ControlOp::CaptureVol(_)
+        | ControlOp::CaptureMute(_)
+        | ControlOp::MicBoost(_)
+        | ControlOp::WuhVol(_)
+        | ControlOp::WuhMute(_)
+            if !caps.has_capture =>
+        {
+            reject("Capture controls are disabled for this device (AE-9 safety guard)")
+        }
+        ControlOp::NrLevel(_) if !caps.has_crystalvoice || !caps.has_nr_level => {
+            reject("CrystalVoice NR level is unavailable on this device")
+        }
+        ControlOp::EchoCancelOn(_) if !caps.has_crystalvoice || !caps.has_echo_cancel => {
+            reject("Hardware Echo Cancellation is unavailable on this device")
+        }
+        ControlOp::InFxEnable(_)
+        | ControlOp::NrOn(_)
+        | ControlOp::MicSvmOn(_)
+        | ControlOp::MicSvmLevel(_)
+        | ControlOp::VoiceFocusOn(_)
+        | ControlOp::VoiceFocusAngle(_)
+        | ControlOp::VoiceFxPreset(_)
+            if !caps.has_crystalvoice =>
+        {
+            reject("CrystalVoice DSP is unavailable on this device")
+        }
+        ControlOp::SideVol(_) | ControlOp::SideMute(_) if !caps.has_side_channel => {
+            reject("7.1 Side channel is not exposed on this card")
+        }
+        _ => Ok(()),
+    }
+}
+
+fn apply_profile_ops<B: AudioBackend + ?Sized>(
+    backend: &mut B,
+    profile: &SbxProfile,
+) -> Result<(), String> {
+    let caps = backend.state().caps.clone();
+    if !caps.has_sbx_dsp {
+        return Err("Hardware SBX DSP is not exposed by this card".to_string());
+    }
+    backend.apply(ControlOp::OutFxEnable(profile.out_fx_enabled))?;
+    backend.apply(ControlOp::SurroundOn(profile.surround_on))?;
+    backend.apply(ControlOp::SurroundLevel(profile.surround_level))?;
+    backend.apply(ControlOp::CrystalizerOn(profile.crystalizer_on))?;
+    backend.apply(ControlOp::CrystalizerLevel(profile.crystalizer_level))?;
+    backend.apply(ControlOp::XBassOn(profile.xbass_on))?;
+    backend.apply(ControlOp::XBassLevel(profile.xbass_level))?;
+    backend.apply(ControlOp::XBassXover(profile.xbass_xover_step))?;
+    backend.apply(ControlOp::SmartVolOn(profile.smart_vol_on))?;
+    backend.apply(ControlOp::SmartVolLevel(profile.smart_vol_level))?;
+    backend.apply(ControlOp::SmartVolMode(profile.smart_vol_mode))?;
+    backend.apply(ControlOp::DialogPlusOn(profile.dialog_plus_on))?;
+    backend.apply(ControlOp::DialogPlusLevel(profile.dialog_plus_level))?;
+    if caps.has_hardware_eq {
+        backend.apply(ControlOp::EqOn(profile.eq_on))?;
+        if caps.has_eq_preamp {
+            backend.apply(ControlOp::EqPreampDb(profile.eq_preamp_db))?;
+        }
+        for (i, &db) in profile.eq_bands_db.iter().enumerate() {
+            backend.apply(ControlOp::EqBandDb(i, db))?;
+        }
+    }
+    Ok(())
 }
 
 fn bool_str(v: bool) -> String {

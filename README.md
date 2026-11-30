@@ -90,31 +90,33 @@ sbx-command solves two problems across Ubuntu, Debian, Fedora, openSUSE, and Arc
   - Exposes `EQ Preamp Playback Volume`, `Direct Mode Playback Switch`, `FX: Noise Reduction Capture Volume`, `Bass Redirection Sub Gain Playback Volume`, and `Speaker Cal ...` on CA0132 cards.
 
 ## Quick Start (Packages in Releases or Local Build)
-Download prebuilt packages for **Ubuntu 26.04**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)**, and **Arch Linux** from [GitHub Releases](https://github.com/termitll/sbx-command/releases/latest) — choose either **`sbx-command` (GTK4)** or **`sbx-command-kde` (KDE Plasma 6 / Qt 6)**:
+Download prebuilt packages for **Ubuntu 26.04 / 24.04 LTS**, **Debian 13 (`trixie`)**, **Fedora 45**, **openSUSE (Tumbleweed / Leap 16.0)**, and **Arch Linux** from [GitHub Releases](https://github.com/termitll/sbx-command/releases/latest) — choose either **`sbx-command` (GTK4)** or **`sbx-command-kde` (KDE Plasma 6 / Qt 6)**:
 
 ```bash
 # --- KDE Plasma 6 (Qt 6, zero GTK dependencies) ---
-# Ubuntu 26.04 LTS / Debian 13 Trixie (amd64)
-sudo apt install ./sbx-command-kde_0.5.0-1+ubuntu26.04_amd64.deb
-sudo apt install ./sbx-command-kde_0.5.0-1+debian13_amd64.deb
+# Ubuntu 26.04 / 24.04 LTS / Debian 13 Trixie (amd64)
+sudo apt install ./sbx-command-kde_0.5.1-1+ubuntu26.04_amd64.deb
+sudo apt install ./sbx-command-kde_0.5.1-1+ubuntu24.04_amd64.deb
+sudo apt install ./sbx-command-kde_0.5.1-1+debian13_amd64.deb
 
 # Fedora 45 (x86_64)
-sudo dnf install ./sbx-command-kde-0.5.0-1.fc45.x86_64.rpm
+sudo dnf install ./sbx-command-kde-0.5.1-1.fc45.x86_64.rpm
 
 # openSUSE Tumbleweed / Leap 16.0 (x86_64)
-sudo zypper --no-gpg-checks install ./sbx-command-kde-0.5.0-1.opensuse_tumbleweed.x86_64.rpm
-sudo zypper --no-gpg-checks install ./sbx-command-kde-0.5.0-1.opensuse_leap16.0.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.5.1-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.5.1-1.opensuse_leap16.0.x86_64.rpm
 
 # Arch Linux (x86_64)
-sudo pacman -U ./sbx-command-kde-0.5.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./sbx-command-kde-0.5.1-1-x86_64.pkg.tar.zst
 
 # --- GTK4 Edition (sbx-command) ---
-sudo apt install ./sbx-command_0.5.0-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
-sudo apt install ./sbx-command_0.5.0-1+debian13_amd64.deb          # Debian 13
-sudo dnf install ./sbx-command-0.5.0-1.fc45.x86_64.rpm             # Fedora 45
-sudo zypper --no-gpg-checks install ./sbx-command-0.5.0-1.opensuse_tumbleweed.x86_64.rpm
-sudo zypper --no-gpg-checks install ./sbx-command-0.5.0-1.opensuse_leap16.0.x86_64.rpm
-sudo pacman -U ./sbx-command-0.5.0-1-x86_64.pkg.tar.zst            # Arch Linux
+sudo apt install ./sbx-command_0.5.1-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
+sudo apt install ./sbx-command_0.5.1-1+ubuntu24.04_amd64.deb       # Ubuntu 24.04 LTS
+sudo apt install ./sbx-command_0.5.1-1+debian13_amd64.deb          # Debian 13
+sudo dnf install ./sbx-command-0.5.1-1.fc45.x86_64.rpm             # Fedora 45
+sudo zypper --no-gpg-checks install ./sbx-command-0.5.1-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-0.5.1-1.opensuse_leap16.0.x86_64.rpm
+sudo pacman -U ./sbx-command-0.5.1-1-x86_64.pkg.tar.zst            # Arch Linux
 ```
 
 After installation:
@@ -145,7 +147,7 @@ sbx-command-kde --demo-model fxpro --lang system # Simulate Audigy Fx Pro using 
 ./packaging/build-deb.sh [--kde]                 # Debian / Ubuntu (.deb)
 ./packaging/build-rpm.sh [--kde]                 # Fedora / openSUSE (.rpm)
 ./packaging/build-arch.sh [--kde]                # Arch Linux (.pkg.tar.zst, non-root)
-./packaging/build-distros-docker.sh [--kde]      # Build Debian, Fedora 45, openSUSE & Arch via Docker
+./packaging/build-distros-docker.sh [--kde]      # Build Ubuntu 24.04, Debian, Fedora 45, openSUSE & Arch via Docker
 
 # Or compile KDE Plasma 6 UI directly from source
 cargo test --manifest-path app/Cargo.toml --no-default-features --features kde-ffi

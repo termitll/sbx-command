@@ -2,13 +2,14 @@
 set -euo pipefail
 
 # Builds native GTK4 or KDE Plasma 6 (Qt 6) packages inside Docker containers for:
+#   - Ubuntu 24.04 LTS (noble) -> .deb
 #   - Debian 13 (trixie)       -> .deb
 #   - Fedora 45                -> .rpm
 #   - openSUSE Tumbleweed      -> .rpm
 #   - openSUSE Leap 16.0       -> .rpm
 #   - Arch Linux               -> .pkg.tar.zst
 #
-# Usage: ./packaging/build-distros-docker.sh [--gtk|--kde] [all|debian fedora45 opensuse-tw opensuse-leap arch]
+# Usage: ./packaging/build-distros-docker.sh [--gtk|--kde] [all|ubuntu24.04 debian fedora45 opensuse-tw opensuse-leap arch]
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -35,7 +36,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ "${#TARGETS[@]}" -eq 0 || "${TARGETS[0]}" == "all" ]]; then
-  TARGETS=(debian fedora45 opensuse-tw opensuse-leap arch)
+  TARGETS=(ubuntu24.04 debian fedora45 opensuse-tw opensuse-leap arch)
 fi
 
 if [[ "$VARIANT" == "kde" ]]; then
@@ -81,18 +82,22 @@ replace-with = "vendored-sources"
 directory = "/work/vendor"
 EOF
 
-build_debian() {
-  echo "=== Building Debian 13 (trixie) .deb ($VARIANT) ==="
+build_deb_container() {
+  local title="$1"
+  local image="$2"
+  local force_rustup="$3"
+  echo "=== Building $title .deb ($VARIANT) ==="
   docker run --rm \
     -v "$SRC_COPY:/work/repo" \
     -v "$VENDOR_DIR:/work/vendor:ro" \
     -v "$OUT_DIR:/work/out" \
     -e DEBIAN_FRONTEND=noninteractive \
     -e PKG_VARIANT="$VARIANT" \
-    debian:stable bash -euo pipefail -c '
+    -e FORCE_RUSTUP="$force_rustup" \
+    "$image" bash -euo pipefail -c '
       echo '\''Acquire::ForceIPv4 "true";'\'' > /etc/apt/apt.conf.d/99force-ipv4
       if ! apt-get update -qq 2>/tmp/apt.err; then
-        if grep -q "Not live until" /tmp/apt.err && ! grep -qvE "^(W:|E:|Err:|Get:|Hit:|Sub-process|Reading)" /tmp/apt.err; then
+        if [[ -f /etc/apt/sources.list.d/debian.sources ]] && grep -q "Not live until" /tmp/apt.err && ! grep -qvE "^(W:|E:|Err:|Get:|Hit:|Sub-process|Reading)" /tmp/apt.err; then
           echo "[!] Host clock lags Debian updates/security InRelease timestamp; using OpenPGP-signed stable suite only..."
           awk -v RS= '\''!/debian-security/{gsub(/Suites: stable stable-updates/, "Suites: stable"); printf "%s\n\n", $0}'\'' /etc/apt/sources.list.d/debian.sources > /tmp/debian.sources
           mv /tmp/debian.sources /etc/apt/sources.list.d/debian.sources
@@ -102,14 +107,21 @@ build_debian() {
           exit 1
         fi
       fi
+      COMMON_PKGS=(build-essential pkg-config libasound2-dev dpkg-dev fakeroot file alsa-utils pciutils)
       if [[ "$PKG_VARIANT" == "kde" ]]; then
-        apt-get install -y -qq --no-install-recommends \
-          build-essential pkg-config cmake rustc cargo libasound2-dev qt6-base-dev \
-          dpkg-dev fakeroot file alsa-utils pciutils >/dev/null
+        UI_PKGS=(cmake libgl-dev qt6-base-dev)
       else
-        apt-get install -y -qq --no-install-recommends \
-          build-essential pkg-config rustup ca-certificates libasound2-dev libgtk-4-dev \
-          dpkg-dev fakeroot file alsa-utils pciutils >/dev/null
+        UI_PKGS=(libgtk-4-dev)
+      fi
+      if [[ "$FORCE_RUSTUP" == "1" || "$PKG_VARIANT" != "kde" ]]; then
+        RUST_PKGS=(rustup ca-certificates)
+        USE_RUSTUP=1
+      else
+        RUST_PKGS=(rustc cargo)
+        USE_RUSTUP=0
+      fi
+      apt-get install -y -qq --no-install-recommends "${COMMON_PKGS[@]}" "${UI_PKGS[@]}" "${RUST_PKGS[@]}" >/dev/null
+      if [[ "$USE_RUSTUP" == "1" ]]; then
         export RUSTUP_HOME=/tmp/rustup
         mkdir -p "$RUSTUP_HOME"
         rustup toolchain install stable --profile minimal --no-self-update >/dev/null
@@ -203,8 +215,11 @@ build_arch() {
 
 for target in "${TARGETS[@]}"; do
   case "$target" in
+    ubuntu24.04|noble)
+      build_deb_container "Ubuntu 24.04 LTS (noble)" "ubuntu:24.04" "1"
+      ;;
     debian)
-      build_debian
+      build_deb_container "Debian 13 (trixie)" "debian:stable" "0"
       ;;
     fedora45)
       build_fedora45

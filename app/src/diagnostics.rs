@@ -160,9 +160,13 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
         let wp_sys = Path::new("/etc/wireplumber/wireplumber.conf.d/51-ae7.conf");
         let wp_kde = Path::new("/etc/wireplumber/wireplumber.conf.d/52-ae7-kde.conf");
         let wp_ae9 = Path::new("/etc/wireplumber/wireplumber.conf.d/51-ae9-soft-mixer.conf");
-        if wp_user.exists() || wp_sys.exists() || wp_kde.exists() || wp_ae9.exists() {
-            let active_path = if wp_user.exists() {
-                wp_user.display().to_string()
+        let wp_user_exists = wp_user.as_ref().is_some_and(|p| p.exists());
+        if wp_user_exists || wp_sys.exists() || wp_kde.exists() || wp_ae9.exists() {
+            let active_path = if wp_user_exists {
+                wp_user
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default()
             } else if wp_ae9.exists() {
                 wp_ae9.display().to_string()
             } else if wp_sys.exists() {
@@ -176,12 +180,16 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
                 detail: format!("{} {active_path}", t.diag_wp_present),
             });
         } else {
+            let wp_user_disp = wp_user
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "~/.config/wireplumber/wireplumber.conf.d/51-ae7.conf".to_string());
             items.push(DiagnosticItem {
                 status: CheckStatus::Warning,
                 title: t.diag_wp_title.to_string(),
                 detail: format!(
                     "{} / {} — {}",
-                    wp_user.display(),
+                    wp_user_disp,
                     wp_sys.display(),
                     t.diag_wp_missing_tpl
                 ),
@@ -230,10 +238,7 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
     items
 }
 
-fn home_wireplumber_rule() -> std::path::PathBuf {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(std::path::PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))
-        .unwrap_or_else(|| std::path::PathBuf::from(".config"));
-    base.join("wireplumber/wireplumber.conf.d/51-ae7.conf")
+fn home_wireplumber_rule() -> Option<std::path::PathBuf> {
+    crate::profiles::xdg_config_root()
+        .map(|base| base.join("wireplumber/wireplumber.conf.d/51-ae7.conf"))
 }

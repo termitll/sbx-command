@@ -51,7 +51,13 @@ while [[ $# -gt 0 ]]; do
 done
 
 WORK="$(mktemp -d)"
+chmod 0700 "$WORK"
 trap 'rm -rf "$WORK"' EXIT
+
+if [[ "$(id -u)" -eq 0 && -n "${SUDO_USER:-}" ]]; then
+  echo "[!] Warning: running full extraction as root via sudo is discouraged." >&2
+  echo "    Run without sudo next time; sudo will be requested only to install $OUT." >&2
+fi
 
 say() {
   echo ">>> $*" >&2
@@ -110,7 +116,9 @@ if [[ -z "$SYS" ]]; then
     [[ -d "$WIN" ]] || { echo "[ERROR] Windows root directory not found: $WIN" >&2; exit 1; }
     SYS="$(from_windows "$WIN")"
   else
-    cand="$(ls -t "$HOME"/Downloads/AECMDMasterInstaller*.exe /mnt/c/Users/*/Downloads/AECMDMasterInstaller*.exe 2>/dev/null | head -1 || true)"
+    # Only search current user's Downloads (never wildcard other users' /mnt/c/Users/* profiles)
+    cand="$(find "$HOME/Downloads" -maxdepth 1 -type f -name 'AECMDMasterInstaller*.exe' -printf '%T@ %p\n' 2>/dev/null \
+      | sort -nr | head -n 1 | cut -d' ' -f2- || true)"
     if [[ -n "$cand" ]]; then
       say "Found installer: $cand"
       SYS="$(from_exe "$cand")"

@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           sbx-command
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?distro_tag}%{!?distro_tag:%{?dist}}
 Summary:        Sound Blaster Control Center and Linux CA0132 / Realtek / USB Tools
 
@@ -84,6 +84,8 @@ done
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/51-ae7.conf
 
 %changelog
+* Mon Nov 30 2026 Contributors <termitll@users.noreply.github.com> - 0.5.1-1
+- Fix security issues (DKMS source verification/fuzzing, backend capability/AE-9 checks, atomic 0600 configs, thread-safe FFI mutex, Ubuntu 24.04 LTS packages)
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.5.0-1
 - Add System language auto-detection option in Language dropdown and rename repository to sbx-command
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.4.0-1

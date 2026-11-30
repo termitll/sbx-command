@@ -1,7 +1,12 @@
-use std::fs;
-use std::path::PathBuf;
+use std::fs::{self, OpenOptions};
+#[cfg(unix)]
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::model::SbxProfile;
+
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Built-in Sound Blaster Command SBX Acoustic Engine + 10-band EQ presets.
 pub fn builtin_profiles() -> Vec<SbxProfile> {
@@ -140,26 +145,108 @@ pub fn eq_preset_bands_db(idx: usize) -> [i64; 10] {
     }
 }
 
-pub fn config_dir() -> PathBuf {
-    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-        return PathBuf::from(xdg).join("sbx-command");
+/// Parses a raw environment path only when it is non-empty and absolute (per XDG Base Dir spec).
+pub(crate) fn parse_abs_dir(val: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+    let raw = val?;
+    if raw.is_empty() {
+        return None;
     }
-    if let Some(home) = std::env::var_os("HOME") {
-        return PathBuf::from(home).join(".config").join("sbx-command");
-    }
-    PathBuf::from(".").join(".sbx-command")
+    let path = PathBuf::from(raw);
+    path.is_absolute().then_some(path)
 }
 
-pub fn profiles_path() -> PathBuf {
-    config_dir().join("profiles.json")
+/// Returns an environment path only if it is non-empty and absolute (per XDG Base Dir spec).
+pub(crate) fn valid_abs_env_dir(var: &str) -> Option<PathBuf> {
+    let val = std::env::var_os(var);
+    parse_abs_dir(val.as_deref())
+}
+
+/// Resolves the user's base config directory (`$XDG_CONFIG_HOME` or `$HOME/.config`), never CWD.
+pub(crate) fn xdg_config_root() -> Option<PathBuf> {
+    if let Some(xdg) = valid_abs_env_dir("XDG_CONFIG_HOME") {
+        return Some(xdg);
+    }
+    valid_abs_env_dir("HOME").map(|home| home.join(".config"))
+}
+
+pub fn config_dir() -> Option<PathBuf> {
+    xdg_config_root().map(|root| root.join("sbx-command"))
+}
+
+pub fn profiles_path() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("profiles.json"))
+}
+
+/// Writes `data` atomically into a private (`0600` on Unix) temporary file in the same
+/// directory and renames it over `path`, avoiding truncation races and symlink following.
+pub(crate) fn write_file_atomic_private(path: &Path, data: &[u8]) -> Result<(), String> {
+    use std::io::Write;
+
+    let dir = path
+        .parent()
+        .ok_or_else(|| format!("Invalid target path without parent: {}", path.display()))?;
+    fs::create_dir_all(dir).map_err(|e| format!("Failed to create config dir: {e}"))?;
+
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("config");
+    let tmp_path = dir.join(format!(".{file_name}.tmp.{pid}.{seq}"));
+
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    opts.mode(0o600);
+
+    let write_res = (|| -> std::io::Result<()> {
+        let mut f = opts.open(&tmp_path)?;
+        f.write_all(data)?;
+        f.sync_all()?;
+        Ok(())
+    })();
+
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed writing temp file {}: {e}", tmp_path.display()));
+    }
+
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Failed replacing {}: {e}", path.display()));
+    }
+    Ok(())
+}
+
+fn sanitize_profile(mut p: SbxProfile) -> SbxProfile {
+    p.name = p.name.trim().chars().take(128).collect();
+    p.surround_level = p.surround_level.clamp(0, 100);
+    p.crystalizer_level = p.crystalizer_level.clamp(0, 100);
+    p.xbass_level = p.xbass_level.clamp(0, 100);
+    p.xbass_xover_step = p.xbass_xover_step.clamp(1, 100);
+    p.smart_vol_level = p.smart_vol_level.clamp(0, 100);
+    p.smart_vol_mode = p.smart_vol_mode.min(2);
+    p.dialog_plus_level = p.dialog_plus_level.clamp(0, 100);
+    p.eq_preamp_db = p.eq_preamp_db.clamp(-24, 24);
+    for band in &mut p.eq_bands_db {
+        *band = (*band).clamp(-24, 24);
+    }
+    p
 }
 
 pub fn load_all_profiles() -> Vec<SbxProfile> {
     let mut profiles = builtin_profiles();
-    let path = profiles_path();
+    let Some(path) = profiles_path() else {
+        return profiles;
+    };
     if let Ok(raw) = fs::read_to_string(&path) {
         if let Ok(user_profiles) = serde_json::from_str::<Vec<SbxProfile>>(&raw) {
             for up in user_profiles {
+                let up = sanitize_profile(up);
+                if up.name.is_empty() {
+                    continue;
+                }
                 if let Some(slot) = profiles.iter_mut().find(|p| p.name == up.name) {
                     *slot = up;
                 } else {
@@ -172,21 +259,24 @@ pub fn load_all_profiles() -> Vec<SbxProfile> {
 }
 
 pub fn save_custom_profile(profile: &SbxProfile) -> Result<(), String> {
-    let dir = config_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config dir: {e}"))?;
-    let path = profiles_path();
+    let clean = sanitize_profile(profile.clone());
+    if clean.name.is_empty() {
+        return Err("Profile name cannot be empty".to_string());
+    }
+    let path = profiles_path()
+        .ok_or_else(|| "Refusing to save profiles without absolute HOME or XDG_CONFIG_HOME".to_string())?;
     let mut existing: Vec<SbxProfile> = fs::read_to_string(&path)
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default();
 
-    if let Some(slot) = existing.iter_mut().find(|p| p.name == profile.name) {
-        *slot = profile.clone();
+    if let Some(slot) = existing.iter_mut().find(|p| p.name == clean.name) {
+        *slot = clean;
     } else {
-        existing.push(profile.clone());
+        existing.push(clean);
     }
 
     let json = serde_json::to_string_pretty(&existing)
         .map_err(|e| format!("Failed to serialize profiles: {e}"))?;
-    fs::write(&path, json).map_err(|e| format!("Failed to write {}: {e}", path.display()))
+    write_file_atomic_private(&path, json.as_bytes())
 }

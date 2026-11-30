@@ -14,6 +14,10 @@ if [[ ! -f "$PATCH_FILE" && -f "/usr/share/sbx-command/kernel/patches/0001-ca013
 fi
 
 KVER="${1:-$(uname -r)}"
+if [[ ! "$KVER" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?([-._a-zA-Z0-9]+)?$ ]]; then
+  echo "[ERROR] Invalid kernel version string: $KVER" >&2
+  exit 1
+fi
 KMAJOR="$(echo "$KVER" | cut -d. -f1)"
 KMINOR="$(echo "$KVER" | cut -d. -f2)"
 KTAG="v${KMAJOR}.${KMINOR}"
@@ -35,6 +39,7 @@ if [[ ! -d "/lib/modules/$KVER/build" ]]; then
 fi
 
 TMP_STAGE="$(mktemp -d)"
+chmod 0700 "$TMP_STAGE"
 trap 'rm -rf "$TMP_STAGE"' EXIT
 
 mkdir -p "$TMP_STAGE/common" "$TMP_STAGE/codecs"
@@ -42,15 +47,40 @@ cp "$SCRIPT_DIR/Kbuild" "$TMP_STAGE/Kbuild"
 cp "$SCRIPT_DIR/Makefile" "$TMP_STAGE/Makefile"
 cp "$SCRIPT_DIR/dkms.conf" "$TMP_STAGE/dkms.conf"
 
+# Prefer already-installed distro kernel sources if present to avoid unverified remote fetches.
+LOCAL_KSRC=""
+for cand in "/lib/modules/$KVER/source" /usr/src/linux-source-"${KMAJOR}.${KMINOR}"* /usr/src/linux-"${KMAJOR}.${KMINOR}"*; do
+  if [[ -d "$cand/sound" ]]; then
+    LOCAL_KSRC="$cand"
+    break
+  fi
+done
+
 BASE_STABLE="https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain"
 BASE_TORVALDS="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain"
 
 fetch_kfile() {
   local rel="$1"
   local out="$2"
-  curl -sfL "$BASE_STABLE/$rel?h=$KTAG" -o "$out" \
-    || curl -sfL "$BASE_TORVALDS/$rel?h=$KTAG" -o "$out"
+  if [[ -n "$LOCAL_KSRC" && -f "$LOCAL_KSRC/$rel" ]]; then
+    cp "$LOCAL_KSRC/$rel" "$out"
+    return 0
+  fi
+  if ! curl -sf --proto '=https' --tlsv1.2 --max-redirs 2 "$BASE_STABLE/$rel?h=$KTAG" -o "$out"; then
+    curl -sf --proto '=https' --tlsv1.2 --max-redirs 2 "$BASE_TORVALDS/$rel?h=$KTAG" -o "$out"
+  fi
+  if [[ ! -s "$out" ]] || grep -qiE "<!DOCTYPE html|<html" "$out"; then
+    echo "[ERROR] Refusing invalid or HTML response downloaded for $rel" >&2
+    exit 1
+  fi
 }
+
+if [[ -n "$LOCAL_KSRC" ]]; then
+  echo "[i] Using local distro kernel source: $LOCAL_KSRC"
+else
+  echo "[!] Local kernel source not found; fetching $KTAG C/H files over TLS 1.2+ (no PGP/SHA-256 manifest in upstream cgit plain)."
+  echo "    For offline/cryptographically verified distro sources, install your distro's kernel-source package first."
+fi
 
 if [[ "$KMAJOR" -gt 6 ]] || [[ "$KMAJOR" -eq 6 && "$KMINOR" -ge 17 ]]; then
   echo "[i] Using >=6.17 HDA layout (sound/hda/codecs/ca0132.c)"
@@ -69,10 +99,10 @@ else
   done
 fi
 
-echo "[i] Applying Sound Blaster Command extension patch..."
-if ! (cd "$TMP_STAGE/codecs" && patch -p4 < "$PATCH_FILE"); then
-  echo "[!] Clean patch failed on $KTAG; retrying with fuzz=3..."
-  (cd "$TMP_STAGE/codecs" && patch -p4 -F 3 < "$PATCH_FILE")
+echo "[i] Applying Sound Blaster Command extension patch (strict --fuzz=0)..."
+if ! (cd "$TMP_STAGE/codecs" && patch -p4 --fuzz=0 < "$PATCH_FILE"); then
+  echo "[ERROR] Clean patch failed on $KTAG; refusing unsafe fuzzing so kernel structures cannot be corrupted." >&2
+  exit 1
 fi
 
 echo "[i] Running test build before registering DKMS..."

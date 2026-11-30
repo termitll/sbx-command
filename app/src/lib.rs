@@ -186,4 +186,56 @@ mod tests {
         assert!(fxpro.caps.has_capture);
         assert!(fxpro.caps.has_side_channel);
     }
+
+    #[test]
+    fn backend_enforces_ae9_hazard4_and_model_capabilities() {
+        let mut ae9 = SimulatedBackend::with_model(CardModel::Ae9);
+        assert!(ae9.apply(ControlOp::CaptureVol(50)).is_err());
+        assert!(ae9.apply(ControlOp::CaptureMute(true)).is_err());
+        assert!(ae9.apply(ControlOp::InputSource(0)).is_err());
+        assert!(ae9.apply(ControlOp::MicBoost(1)).is_err());
+        assert!(ae9.apply(ControlOp::WuhVol(40)).is_err());
+        assert!(ae9.apply(ControlOp::NrOn(true)).is_err());
+        assert!(ae9.apply(ControlOp::LedStripCount(10)).is_err());
+
+        let mut fxv2 = SimulatedBackend::with_model(CardModel::AudigyFxV2);
+        assert!(fxv2.apply(ControlOp::OutFxEnable(true)).is_err());
+        assert!(fxv2.apply(ControlOp::EqBandDb(0, 3)).is_err());
+        assert!(fxv2.apply(ControlOp::DirectMode(true)).is_err());
+        assert!(fxv2.apply_profile(&builtin_profiles()[0]).is_err());
+
+        let mut ae7 = SimulatedBackend::with_model(CardModel::Ae7);
+        assert!(ae7.apply(ControlOp::LedStripColor(1, 2, 3)).is_err());
+        assert!(ae7.apply(ControlOp::SideVol(50)).is_err());
+    }
+
+    #[test]
+    fn xdg_path_validation_and_atomic_private_write() {
+        use std::ffi::OsStr;
+        #[cfg(unix)]
+        use std::os::unix::fs::PermissionsExt;
+
+        assert_eq!(crate::profiles::parse_abs_dir(None), None);
+        assert_eq!(crate::profiles::parse_abs_dir(Some(OsStr::new(""))), None);
+        assert_eq!(
+            crate::profiles::parse_abs_dir(Some(OsStr::new("relative/cfg"))),
+            None
+        );
+        assert!(crate::profiles::parse_abs_dir(Some(OsStr::new("/tmp/sbx-test"))).is_some());
+
+        let uniq = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("sbx_sec_test_{}_{}", std::process::id(), uniq));
+        let target = dir.join("settings.json");
+        crate::profiles::write_file_atomic_private(&target, br#"{"theme":"Dark"}"#).unwrap();
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), r#"{"theme":"Dark"}"#);
+        #[cfg(unix)]
+        {
+            let mode = std::fs::metadata(&target).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
