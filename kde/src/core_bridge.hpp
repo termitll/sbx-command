@@ -12,6 +12,8 @@ struct OpOutcome {
     QString error;
 };
 
+// Non-copyable RAII Qt wrapper around the opaque Rust `SbxCoreHandle`.
+// All methods marshal UTF-8 JSON across the C ABI on the GUI thread.
 class CoreBridge {
 public:
     CoreBridge(

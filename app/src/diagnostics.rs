@@ -22,10 +22,12 @@ pub struct DiagnosticItem {
     pub detail: String,
 }
 
+/// Runs read-only Linux environment, driver, firmware, and mixer health checks for the active card.
 pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> {
     let t = i18n::text(lang);
     let mut items = Vec::new();
 
+    // Flag WSL2 early since PCIe Sound Blaster hardware cannot be passed through there.
     if let Ok(ver) = fs::read_to_string("/proc/version") {
         if ver.to_ascii_lowercase().contains("microsoft") {
             items.push(DiagnosticItem {
@@ -55,6 +57,7 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
             ),
         });
 
+        // Creative desktop HDA cards scale Master steeply; <= 60% often sounds near-silent.
         let pct = master_percent(state.master_vol, state.master_vol_max);
         if !state.master_unmuted || pct <= 60 {
             let status_word = if state.master_unmuted {
@@ -123,6 +126,7 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
         });
     }
 
+    // AE-9 requires the user-extracted 432-byte DSP overlay and locks analog Capture (Hazard 4).
     if state.card_model == CardModel::Ae9 {
         let overlay = [
             "/lib/firmware/ae9-dsp-output-overlay.bin",
@@ -151,6 +155,7 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
     }
 
     if state.driver_family == DriverFamily::Ca0132 {
+        // Without a WirePlumber soft-mixer/profile override, desktop mixers periodically reset Output Select / routing.
         let wp_user = home_wireplumber_rule();
         let wp_sys = Path::new("/etc/wireplumber/wireplumber.conf.d/51-ae7.conf");
         let wp_kde = Path::new("/etc/wireplumber/wireplumber.conf.d/52-ae7-kde.conf");

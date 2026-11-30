@@ -1276,6 +1276,7 @@ QStringList MainWindow::tList(const char* key) const {
 }
 
 void MainWindow::setComboItems(QComboBox* box, const QStringList& items, int selectedIdx) {
+    // Prevent `clear()` / `addItems()` from emitting `currentIndexChanged` back into ALSA.
     QSignalBlocker blocker(box);
     box->clear();
     box->addItems(items);
@@ -1364,6 +1365,7 @@ void MainWindow::applyTheme(const QString& themePref) {
 #endif
         qApp->setPalette(buildThemePalette(false));
     } else {
+        // Restore the initial Plasma/Desktop palette so "System" tracks KDE Breeze theme switches.
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         if (auto* hints = QGuiApplication::styleHints()) hints->unsetColorScheme();
 #endif
@@ -1376,6 +1378,7 @@ void MainWindow::applyTheme(const QString& themePref) {
 }
 
 void MainWindow::applyLang(const QString& langPref) {
+    // Keep user preference (`"System"` or explicit code) separate from the resolved runtime locale `langCode_`.
     QString normalized = CoreBridge::normalizeLangCode(langPref);
     langPref_ = normalized.isEmpty() ? QStringLiteral("System") : normalized;
     langCode_ = CoreBridge::resolveLangCode(langPref_);
@@ -1640,6 +1643,7 @@ void MainWindow::redrawEqCurve() {
 }
 
 void MainWindow::syncUi() {
+    // Guard against feedback loops when updating Qt widgets from backend hardware state.
     syncing_ = true;
     lastPayload_ = core_.statePayload();
     const QJsonObject s = lastPayload_.value(QStringLiteral("state")).toObject();
@@ -1701,6 +1705,7 @@ void MainWindow::syncUi() {
     footerMasterSlider_->setRange(0, masterMax);
     footerMasterSlider_->setValue(masterVol);
     footerMasterVal_->setText(QStringLiteral("%1%").arg(pct));
+    // Re-polish after toggling objectName so Qt reapplies the dynamic QSS warning rule.
     bool lowMasterWarn = !isDemo && (!masterUnmuted || pct <= 60);
     footerMasterVal_->setObjectName(lowMasterWarn ? QStringLiteral("sbxValueWarn") : QStringLiteral("sbxValue"));
     footerMasterVal_->setToolTip(lowMasterWarn ? tStr("footer_low_master_hint") : QString());

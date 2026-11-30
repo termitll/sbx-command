@@ -529,6 +529,7 @@ pub fn build_and_present(
     type SyncFn = Rc<dyn Fn()>;
     let sync_holder: Rc<RefCell<Option<SyncFn>>> = Rc::new(RefCell::new(None));
 
+    // Central UI action dispatcher: writes one ControlOp to ALSA/Sim, refreshes state snapshot, and re-syncs all tabs.
     let dispatch: Rc<dyn Fn(ControlOp)> = {
         let backend = backend.clone();
         let state_ref = state_ref.clone();
@@ -817,6 +818,7 @@ pub fn build_and_present(
         let rec_refs = rec_refs.clone();
         let mix_refs = mix_refs.clone();
         move || {
+            // Suppress outgoing ControlOp dispatches while programmatically syncing widget values from hardware state.
             *syncing.borrow_mut() = true;
             let s = state_ref.borrow().clone();
             let lang = *lang_ref.borrow();
@@ -871,6 +873,7 @@ pub fn build_and_present(
             footer_master_val.set_text(&format!("{pct}%"));
             footer_master_val.remove_css_class("sbx-value");
             footer_master_val.remove_css_class("sbx-value-warn");
+            // Highlight <= 60% Master on live CA0132 hardware since analog/DSP attenuation makes it near-inaudible.
             if !s.is_demo && (!s.master_unmuted || pct <= 60) {
                 footer_master_val.add_css_class("sbx-value-warn");
                 footer_master_val.set_tooltip_text(Some(t.footer_low_master_hint));
@@ -999,6 +1002,7 @@ fn make_nav_btn(
     (btn, lbl)
 }
 
+/// Updates a GTK DropDown model only when option labels actually changed, avoiding popup flicker during hardware sync.
 pub(crate) fn sync_dropdown_options(
     dd: &DropDown,
     cache: &RefCell<Vec<String>>,

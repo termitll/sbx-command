@@ -374,6 +374,7 @@ pub fn build_recording_tab(
 impl RecordingTabRefs {
     fn sync_banner_and_inputs(&self, s: &Ae7State, lang: Lang) {
         let t = text(lang);
+        // Surface an explicit explanation banner when AE-9 capture is safety-locked or CrystalVoice APOs are absent.
         if !s.caps.has_capture {
             self.rec_banner.set_text(t.rec_ae9_disabled_banner);
             self.rec_banner.set_visible(true);
@@ -384,6 +385,7 @@ impl RecordingTabRefs {
             self.rec_banner.set_visible(false);
         }
 
+        // Non-CA0132 codecs (Realtek/USB) supply ALSA capture enum names dynamically; CA0132 uses 2 or 3 localized inputs.
         let items: Vec<&str> = if !s.input_source_options.is_empty() {
             s.input_source_options.iter().map(String::as_str).collect()
         } else {

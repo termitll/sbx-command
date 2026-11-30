@@ -20,6 +20,7 @@ void CoreBridge::rescan() {
     sbx_core_rescan(handle_);
 }
 
+// Transfers ownership of a Rust-allocated UTF-8 C string into QString and frees the C buffer immediately.
 QString CoreBridge::takeCString(char* ptr) {
     if (!ptr) {
         return {};

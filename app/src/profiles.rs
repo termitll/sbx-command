@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use crate::model::SbxProfile;
 
+/// Built-in Sound Blaster Command SBX Acoustic Engine + 10-band EQ presets.
 pub fn builtin_profiles() -> Vec<SbxProfile> {
     vec![
         SbxProfile {

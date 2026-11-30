@@ -96,6 +96,7 @@ pub fn build_eq_curve_widget(
         let snapshot = state.borrow().clone();
         let active = snapshot.eq_on && !snapshot.direct_mode;
 
+        // Hardware clamps the combined preamp + per-band gain to -24..=+24 dB.
         let mut pts = Vec::with_capacity(10);
         for (i, &band_db) in snapshot.eq_bands_db.iter().enumerate() {
             let total_db = (band_db + snapshot.eq_preamp_db).clamp(-24, 24) as f64;
@@ -107,7 +108,7 @@ pub fn build_eq_curve_widget(
         if pts.len() == 10 {
             let zero_y = pad_y + 0.5 * plot_h;
 
-            // Fill under curve
+            // Fill under curve using midpoint X control points for horizontal tangents at each band.
             cr.move_to(pts[0].0, zero_y);
             cr.line_to(pts[0].0, pts[0].1);
             for i in 0..9 {

@@ -232,6 +232,8 @@ impl CardModel {
     }
 }
 
+/// Hardware-driven UI capability flags probed from the active ALSA kcontrols (or card model in demo mode).
+/// Unsupported DSP sections are masked out rather than left as no-op sliders (e.g. on Realtek/USB cards).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KernelCapabilities {
     pub has_sbx_dsp: bool,
@@ -661,14 +663,17 @@ impl Ae7State {
     }
 }
 
+/// Converts kernel CA0132 unsigned EQ step (`0..=48`) into signed dB (`-24..=+24`).
 pub fn alsa_eq_raw_to_db(raw: i64) -> i64 {
     (raw - 24).clamp(-24, 24)
 }
 
+/// Converts signed UI decibels (`-24..=+24`) into kernel unsigned `0..=48` steps.
 pub fn db_to_alsa_eq_raw(db: i64) -> i64 {
     (db + 24).clamp(0, 48)
 }
 
+/// Computes rounded percentage `0..=100` across varying ALSA driver slider ranges.
 pub fn master_percent(vol: i64, max: i64) -> i64 {
     if max <= 0 {
         return 0;

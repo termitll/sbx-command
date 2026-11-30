@@ -1,3 +1,9 @@
+//! C ABI bridge between the Rust `sbx_core` backend and the KDE Plasma 6 / Qt 6 frontend (`kde/src/sbx_core.h`).
+//!
+//! Ownership contract:
+//! - Every `*mut c_char` returned by `sbx_core_*` is heap-allocated via `CString::into_raw` and MUST be released by the caller with `sbx_core_string_free`.
+//! - `SbxCoreHandle*` returned by `sbx_core_new*` MUST be released with `sbx_core_free`.
+
 use std::ffi::{CStr, CString, c_char};
 
 use serde::Serialize;
@@ -42,10 +48,13 @@ struct LocalizedProfile {
     profile: SbxProfile,
 }
 
+/// Converts a nullable C string into a trimmed non-empty `String`.
+/// Caller must guarantee `ptr` (when non-null) points to a valid NUL-terminated UTF-8 string.
 fn cstr_opt(ptr: *const c_char) -> Option<String> {
     if ptr.is_null() {
         return None;
     }
+    // SAFETY: Caller guarantees valid NUL-terminated C string for the duration of this call.
     let s = unsafe { CStr::from_ptr(ptr) }.to_string_lossy().trim().to_string();
     if s.is_empty() { None } else { Some(s) }
 }
@@ -64,6 +73,8 @@ struct LangOption {
     label: &'static str,
 }
 
+/// Returns the language selector list with `"System"` fixed at index 0, followed by `Lang::ALL`.
+/// Keeping index 0 as `"System"` mirrors `LangPreference` so Qt combo indices stay 1:1.
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_languages_json() -> *mut c_char {
     let mut items = Vec::with_capacity(Lang::ALL.len() + 1);
@@ -151,6 +162,7 @@ pub extern "C" fn sbx_core_new(preferred_card: *const c_char, force_demo: bool) 
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_free(handle: *mut SbxCoreHandle) {
     if !handle.is_null() {
+        // SAFETY: `handle` was allocated by `Box::into_raw` in `sbx_core_new_with_model` and is freed at most once.
         unsafe {
             drop(Box::from_raw(handle));
         }
@@ -159,6 +171,7 @@ pub extern "C" fn sbx_core_free(handle: *mut SbxCoreHandle) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_rescan(handle: *mut SbxCoreHandle) {
+    // SAFETY: Caller guarantees exclusive mutable access to a live `SbxCoreHandle` (all GUI calls run on the Qt main thread).
     if let Some(h) = unsafe { handle.as_mut() } {
         h.backend =
             create_backend_with_demo_model(h.preferred_card.as_deref(), h.force_demo, h.demo_model);
@@ -167,6 +180,7 @@ pub extern "C" fn sbx_core_rescan(handle: *mut SbxCoreHandle) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_state_json(handle: *const SbxCoreHandle) -> *mut c_char {
+    // SAFETY: Shared borrow on a live `SbxCoreHandle` from the Qt main thread.
     let Some(h) = (unsafe { handle.as_ref() }) else {
         return into_c_json(&OpResult {
             ok: false,
@@ -190,6 +204,7 @@ pub extern "C" fn sbx_core_apply_op_json(
     handle: *mut SbxCoreHandle,
     op_json: *const c_char,
 ) -> *mut c_char {
+    // SAFETY: Caller passes a valid mutable `SbxCoreHandle` pointer from `sbx_core_new*` on the UI thread.
     let Some(h) = (unsafe { handle.as_mut() }) else {
         return op_result_ptr(Err("Null core handle".to_string()));
     };
@@ -207,6 +222,7 @@ pub extern "C" fn sbx_core_diagnostics_json(
     handle: *const SbxCoreHandle,
     lang: *const c_char,
 ) -> *mut c_char {
+    // SAFETY: Shared borrow of live `SbxCoreHandle` on the UI thread.
     let Some(h) = (unsafe { handle.as_ref() }) else {
         return into_c_json(&Vec::<()>::new());
     };
@@ -216,6 +232,7 @@ pub extern "C" fn sbx_core_diagnostics_json(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_raw_controls_json(handle: *const SbxCoreHandle) -> *mut c_char {
+    // SAFETY: Shared borrow of live `SbxCoreHandle` on the UI thread.
     let Some(h) = (unsafe { handle.as_ref() }) else {
         return into_c_json(&Vec::<()>::new());
     };
@@ -258,6 +275,7 @@ pub extern "C" fn sbx_core_save_profile_json(
     handle: *const SbxCoreHandle,
     name: *const c_char,
 ) -> *mut c_char {
+    // SAFETY: Shared borrow of live `SbxCoreHandle` on the UI thread.
     let Some(h) = (unsafe { handle.as_ref() }) else {
         return op_result_ptr(Err("Null core handle".to_string()));
     };
@@ -293,6 +311,7 @@ pub extern "C" fn sbx_core_i18n_json(lang: *const c_char) -> *mut c_char {
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_string_free(ptr: *mut c_char) {
     if !ptr.is_null() {
+        // SAFETY: `ptr` must originate from `CString::into_raw` returned by this crate and be freed once.
         unsafe {
             drop(CString::from_raw(ptr));
         }

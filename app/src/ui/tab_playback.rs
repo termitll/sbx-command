@@ -625,6 +625,7 @@ fn make_led_rgb_scale(parent: &GtkBox, tag: &str) -> Scale {
     scale
 }
 
+/// Connects a DropDown selection change while ignoring programmatic updates under `syncing`.
 fn wire_dd<F>(dd: &DropDown, dispatch: &Rc<dyn Fn(ControlOp)>, syncing: &Rc<RefCell<bool>>, op: F)
 where
     F: Fn(usize) -> ControlOp + 'static,

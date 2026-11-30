@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Read-only Linux diagnostic report for Creative Sound Blaster cards (CA0132, Realtek HDA, USB):
+# checks PCIe/USB topology, ASMedia/Tundra bridges, CA0132/AE-9 firmware, WirePlumber rules, and ALSA controls.
 set -euo pipefail
 
 echo "================================================"

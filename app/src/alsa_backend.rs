@@ -88,6 +88,8 @@ pub enum ControlOp {
     WuhMute(bool),
 }
 
+/// Frontend-agnostic control surface implemented by both live ALSA hardware (`AlsaHardwareBackend`)
+/// and the offline card simulator (`SimulatedBackend`).
 pub trait AudioBackend {
     fn state(&self) -> &Ae7State;
     fn refresh(&mut self) -> Result<(), String>;
@@ -100,6 +102,8 @@ pub fn create_backend(preferred_card: Option<&str>, force_demo: bool) -> Box<dyn
     create_backend_with_demo_model(preferred_card, force_demo, CardModel::Ae7)
 }
 
+/// Connects to the requested Sound Blaster card, falling back transparently to `SimulatedBackend`
+/// when `--demo` is set or no compatible hardware is present (e.g. inside containers/WSL2).
 pub fn create_backend_with_demo_model(
     preferred_card: Option<&str>,
     force_demo: bool,
@@ -194,6 +198,7 @@ impl AlsaHardwareBackend {
     }
 
     fn has_front_mic_input(&self, card_model: CardModel) -> bool {
+        // AE-7 and AE-9 expose only Rear Mic + Line In on their ACM / breakout link (no front-panel header).
         if card_model == CardModel::Ae7 || card_model == CardModel::Ae9 {
             return false;
         }
@@ -338,8 +343,11 @@ impl AlsaHardwareBackend {
         }
     }
 
+    /// Probes kernel slider maxima so `master_percent` and mixers scale accurately across
+    /// CA0132 (`0..99`), Realtek HDA (`0..87`/`63`), and USB ALC4082 (`0..100`).
     fn query_volume_ranges(&mut self) {
         if let Ok(mixer) = Mixer::new(&self.hw_dev, false) {
+            // Fall back across PCM/Speaker/Headphone when a card omits Master (e.g. USB Audio Class).
             for name in ["Master", "PCM", "Speaker", "Headphone"] {
                 if let Some(selem) = mixer.find_selem(&SelemId::new(name, 0)) {
                     let (_, max) = selem.get_playback_volume_range();
@@ -417,6 +425,8 @@ impl AudioBackend for AlsaHardwareBackend {
         let has_sound_filter = Self::has_ctl(&hctl, ctl_names::SOUND_FILTER_AE7)
             || Self::has_ctl(&hctl, ctl_names::SOUND_FILTER_AE5);
         let has_led_strip = Self::has_card_ctl(&hctl, ctl_names::LED_STRIP);
+        // Safety guard matching verzic/sb-ae9 (Hazard 4): analog Capture without full ADC bring-up
+        // can freeze the AE-9 DSP/PCIe bridge, so capture controls stay disabled on AE-9.
         let has_capture = card_model != CardModel::Ae9
             && (Self::has_ctl(&hctl, ctl_names::CAPTURE_VOL)
                 || Self::has_ctl(&hctl, ctl_names::CAPTURE_SW)
@@ -779,6 +789,7 @@ impl AudioBackend for AlsaHardwareBackend {
                 self.state.output_target = v;
             }
             ControlOp::HpAutoDetect(v) => {
+                // CA0132 exposes a boolean auto-detect switch, while Realtek HDA exposes an Auto-Mute Mode enum (0=Disabled, 1=Enabled).
                 let hctl = self.open_hctl()?;
                 if Self::has_ctl(&hctl, ctl_names::HP_AUTO_DETECT) {
                     drop(hctl);
@@ -794,10 +805,12 @@ impl AudioBackend for AlsaHardwareBackend {
             }
             ControlOp::DirectMode(v) => {
                 if self.state.caps.has_direct_mode {
+                    // DKMS-patched driver provides dedicated hardware Direct Mode switch.
                     self.write_bool(ctl_names::DIRECT_MODE, v)?;
                     self.state.direct_mode = v;
                     let _ = self.refresh();
                 } else {
+                    // Stock ca0132 lacks Direct Mode switch; approximate bypass by toggling OutFX inversely.
                     self.write_bool(ctl_names::OUT_FX_ENABLE, !v)?;
                     self.state.direct_mode = v;
                     self.state.out_fx_enabled = !v;
@@ -818,6 +831,7 @@ impl AudioBackend for AlsaHardwareBackend {
                 self.state.sound_filter = v;
             }
             ControlOp::LedStripColor(r, g, b) => {
+                // `AE-5 LED Strip` is a Card-iface 300-byte control encoding up to 100 RGB triplets cleanly at once.
                 let mut buf = [0u8; 300];
                 for chunk in buf.chunks_exact_mut(3) {
                     chunk[0] = r;
@@ -1158,6 +1172,7 @@ fn read_sysfs_hex(card_idx: i32, attr: &str) -> Option<u32> {
     u32::from_str_radix(trimmed, 16).ok()
 }
 
+/// Identifies USB Audio devices (e.g. Audigy Fx Pro / ALC4082 `041e:32b7`) via sysfs modalias or parent USB IDs.
 fn read_usb_vid_pid(card_idx: i32) -> Option<(u16, u16)> {
     let modalias_path = format!("/sys/class/sound/card{card_idx}/device/modalias");
     if let Ok(raw) = std::fs::read_to_string(modalias_path) {
@@ -1193,6 +1208,8 @@ struct HdaCodecMeta {
     subsystem_id: Option<u32>,
 }
 
+/// Reads HDA codec metadata (`Codec`, `Vendor Id`, `Subsystem Id`) from `/proc/asound/cardN/codec#0..2`
+/// to distinguish cards sharing the `ca0132` codec or detect Realtek ALC1220/ALC898 (Audigy Fx V2).
 fn read_hda_codec_meta(card_idx: i32) -> Option<HdaCodecMeta> {
     for slot in 0..=2 {
         let path = format!("/proc/asound/card{card_idx}/codec#{slot}");
@@ -1224,6 +1241,7 @@ fn read_hda_codec_meta(card_idx: i32) -> Option<HdaCodecMeta> {
     None
 }
 
+/// Resolves exact card model in reliability order: USB VID:PID -> HDA codec IDs -> PCI sysfs IDs -> ALSA kcontrol fingerprints.
 fn detect_card_model(card_idx: i32, card_label: &str, hctl: &HCtl) -> (CardModel, String) {
     let lower = card_label.to_ascii_lowercase();
     if read_usb_vid_pid(card_idx) == Some((0x041e, 0x32b7))
@@ -1390,6 +1408,8 @@ fn find_supported_card(preferred: Option<&str>) -> Result<(i32, String), String>
     Err("No supported Sound Blaster ALSA card found".to_string())
 }
 
+/// Offline capability simulator for testing or `--demo-model` previews without hardware.
+/// Tracks `saved_outfx` so toggling Direct Mode off restores the pre-bypass OutFX state just like hardware.
 pub struct SimulatedBackend {
     state: Ae7State,
     saved_outfx: bool,

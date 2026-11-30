@@ -2,6 +2,12 @@
 
 #include <stdbool.h>
 
+// C ABI bridge to the Rust `sbx_core` library (`app/src/ffi.rs`).
+// Memory ownership contract:
+// - `SbxCoreHandle*` from `sbx_core_new*` must be freed via `sbx_core_free()`.
+// - Every `char*` returned by `sbx_core_*` is heap-allocated by Rust and must be
+//   released by the caller via `sbx_core_string_free()`.
+
 #ifdef __cplusplus
 extern "C" {
 #endif

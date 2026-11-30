@@ -86,6 +86,7 @@ void EqCurveWidget::paintEvent(QPaintEvent*) {
         }
     }
 
+    // Combine band gain and EQ preamp and clamp to hardware's -24..=+24 dB envelope.
     std::vector<QPointF> pts;
     pts.reserve(10);
     for (int i = 0; i < 10; ++i) {
@@ -96,6 +97,7 @@ void EqCurveWidget::paintEvent(QPaintEvent*) {
     }
 
     const double zeroY = padY + 0.5 * plotH;
+    // Use midpoint X control points so curve tangents stay horizontal through every band peak/trough.
     QPainterPath strokePath;
     strokePath.moveTo(pts.front());
     for (size_t i = 0; i + 1 < pts.size(); ++i) {
