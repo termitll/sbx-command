@@ -1,6 +1,6 @@
 # Maintainer: Contributors <termitll@users.noreply.github.com>
 pkgname=sbx-command
-pkgver=0.5.1
+pkgver=0.6.0
 pkgrel=1
 pkgdesc="Sound Blaster Control Center for Linux (AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2/Pro)"
 arch=('x86_64')

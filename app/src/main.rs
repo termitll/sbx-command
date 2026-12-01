@@ -1,3 +1,8 @@
+//! GTK4 desktop entrypoint and CLI self-check runner for `sbx-command`.
+//!
+//! Supports `--card`, `--demo`, `--demo-model`, `--check`, `--lang`, and `--help`
+//! before booting the GTK4 application UI.
+
 mod ui;
 
 use gtk4::prelude::*;
@@ -8,8 +13,12 @@ use sbx_core::diagnostics::{CheckStatus, collect_diagnostics};
 use sbx_core::model::CardModel;
 use sbx_core::profiles::load_all_profiles;
 use sbx_core::settings::{LangPreference, load_settings};
-pub use sbx_core::{alsa_backend, diagnostics, i18n, model, profiles, settings};
+pub use sbx_core::{
+    APP_REPO_URL, APP_VERSION, alsa_backend, diagnostics, i18n, logs, model, profiles, settings,
+};
 
+/// Parses CLI options, executes `--check` headless diagnostics if requested, or
+/// launches the GTK4 application window.
 fn main() {
     let mut preferred_card: Option<String> = None;
     let mut force_demo = false;

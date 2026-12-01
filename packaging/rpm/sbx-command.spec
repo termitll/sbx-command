@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           sbx-command
-Version:        0.5.1
+Version:        0.6.0
 Release:        1%{?distro_tag}%{!?distro_tag:%{?dist}}
 Summary:        Sound Blaster Control Center and Linux CA0132 / Realtek / USB Tools
 
@@ -84,6 +84,10 @@ done
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/51-ae7.conf
 
 %changelog
+* Tue Dec 01 2026 Contributors <termitll@users.noreply.github.com> - 0.6.0-1
+- Fix GTK4 DropDown language-switch freeze and hardware CA0132 equalizer DSP/cache activation
+- Add About tab with version & GitHub link and built-in redacted Diagnostic Log Collector
+- Add complete rustdoc, Doxygen, and shell script documentation
 * Mon Nov 30 2026 Contributors <termitll@users.noreply.github.com> - 0.5.1-1
 - Fix security issues (DKMS source verification/fuzzing, backend capability/AE-9 checks, atomic 0600 configs, thread-safe FFI mutex, Ubuntu 24.04 LTS packages)
 * Sun Nov 29 2026 Contributors <termitll@users.noreply.github.com> - 0.5.0-1

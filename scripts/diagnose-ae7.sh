@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
+# ==============================================================================
+# diagnose-ae7.sh
 # Read-only Linux diagnostic report for Creative Sound Blaster cards (CA0132, Realtek HDA, USB):
 # checks PCIe/USB topology, ASMedia/Tundra bridges, CA0132/AE-9 firmware, WirePlumber rules, and ALSA controls.
+#
+# Usage:
+#   sbx-diagnose             # Run as normal user (uses non-interactive sudo dmesg if available)
+#   sudo sbx-diagnose        # Include full privileged kernel ring buffer lines
+#
+# Dependencies: lspci, lsusb (optional), lsmod, amixer, systemctl (optional), dmesg
+# Side effects: None (purely read-only inspection).
+# ==============================================================================
 set -euo pipefail
 
 echo "================================================"
@@ -92,7 +102,7 @@ if command -v amixer >/dev/null 2>&1 && [[ -r /proc/asound/cards ]]; then
   if [[ -n "$CARD_ID" ]]; then
     echo
     echo "--- 5. Key ALSA Mixer Controls (card $CARD_ID) ---"
-    for ctl in "Master Playback Volume" "Master Playback Switch" "PCM Playback Volume" "Speaker Playback Volume" "Headphone Playback Volume" "HP/Speaker Auto Detect Playback Switch" "Auto-Mute Mode" "Output Select" "AE-9 Output" "Channel Mode" "AE-7: Headphone Gain" "AE-5: Headphone Gain" "Input Source" "Capture Source" "Enable OutFX Playback Switch" "Direct Mode Playback Switch" "FX: Equalizer Preamp Playback Volume"; do
+    for ctl in "Master Playback Volume" "Master Playback Switch" "PCM Playback Volume" "Speaker Playback Volume" "Headphone Playback Volume" "HP/Speaker Auto Detect Playback Switch" "Auto-Mute Mode" "Output Select" "AE-9 Output" "Channel Mode" "AE-7: Headphone Gain" "AE-5: Headphone Gain" "Input Source" "Capture Source" "Enable OutFX Playback Switch" "Direct Mode Playback Switch" "FX: Equalizer Playback Switch" "FX: Equalizer Preset Switch" "EQ Preamp Playback Volume"; do
       val="$(amixer -c "$CARD_ID" cget "name='$ctl'" 2>/dev/null | grep -E ": values=|Item #" || true)"
       if [[ -n "$val" ]]; then
         printf "  %-42s -> %s\n" "$ctl" "$val"

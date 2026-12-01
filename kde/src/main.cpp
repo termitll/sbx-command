@@ -1,3 +1,8 @@
+/**
+ * @file main.cpp
+ * @brief Qt 6 / KDE Plasma 6 desktop and CLI self-check entrypoint (`sbx-command-kde`).
+ */
+
 #include <QApplication>
 #include <QIcon>
 #include <QJsonArray>
@@ -10,6 +15,7 @@
 
 namespace {
 
+/** Executes non-interactive diagnostics, profile load, and demo mutation self-checks (`--check`). */
 int runHeadlessCheck(
     const QString& preferredCard,
     bool forceDemo,
@@ -81,6 +87,7 @@ int runHeadlessCheck(
 
 }  // namespace
 
+/** Parses CLI flags (`--card`, `--demo`, `--demo-model`, `--check`, `--lang`), then boots `MainWindow`. */
 int main(int argc, char* argv[]) {
     QString preferredCard;
     bool forceDemo = false;

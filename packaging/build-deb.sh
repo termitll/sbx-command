@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds a clean Ubuntu/Debian .deb package for either:
-#   --gtk (default): sbx-command (GTK4 UI)
-#   --kde:           sbx-command-kde (Qt 6 / KDE Plasma 6 UI, zero GTK4 runtime deps)
+# ==============================================================================
+# build-deb.sh
+# Builds a clean Ubuntu/Debian `.deb` package for either:
+#   --gtk (default): `sbx-command` (GTK4 UI)
+#   --kde:           `sbx-command-kde` (Qt 6 / KDE Plasma 6 UI, zero GTK4 runtime deps)
+#
+# Environment variables:
+#   PKG_VARIANT=gtk|kde          Alternate way to select package variant
+#   CARGO_TARGET_DIR=<dir>       Override Cargo target directory (used by Docker builds)
+#   CARGO_NET_OFFLINE=true       Pass `--offline` to Cargo (uses vendored crates)
+#   BUILD_DIR_KDE=<dir>          Override CMake build directory for KDE C++ objects
+#
+# Output:
+#   Written to `dist/<pkg>_<ver>-1+<distro><ver>_<arch>.deb`
+# ==============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -43,7 +55,7 @@ case "$VARIANT" in
     ;;
 esac
 
-PKG_VER="0.5.1"
+PKG_VER="0.6.0"
 PKG_REV="1"
 DISTRO_TAG=""
 if [[ -r /etc/os-release ]]; then

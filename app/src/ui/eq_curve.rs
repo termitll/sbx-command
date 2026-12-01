@@ -1,3 +1,5 @@
+//! Custom Cairo equalizer response curve renderer for the GTK4 Equalizer tab.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -6,6 +8,11 @@ use gtk4::{DrawingArea, cairo};
 
 use crate::model::{Ae7State, EQ_BAND_LABELS};
 
+/// Builds a reactive `DrawingArea` rendering the 10-band EQ + preamp frequency response curve.
+///
+/// Each adjacent pair of band nodes is connected with cubic Bezier segments whose
+/// control points sit at horizontal midpoints so curves have smooth horizontal tangents
+/// through every control point (`-24..=+24 dB`).
 pub fn build_eq_curve_widget(
     state: Rc<RefCell<Ae7State>>,
     is_dark: Rc<RefCell<bool>>,

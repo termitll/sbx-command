@@ -1,3 +1,11 @@
+//! Hardware ALSA (`HCtl` / `Mixer`) and demo simulation audio backends.
+//!
+//! Translates frontend `ControlOp` commands into ALSA control element writes,
+//! probes hardware card models across CA0132, Realtek HDA, and USB-Audio UAC2
+//! families, enforces capability/AE-9 safety guards, and maintains DSP sync
+//! invariants (such as activating `Enable OutFX` + `FX: Equalizer Playback Switch`
+//! whenever the user adjusts EQ sliders).
+
 use std::ffi::CString;
 
 use alsa::card::Iter as CardIter;
@@ -12,92 +20,164 @@ use crate::model::{
 };
 use crate::profiles::eq_preset_bands_db;
 
+/// Snapshot metadata for a single low-level ALSA control element (`hctl` entry).
 #[derive(Debug, Clone, Serialize)]
 pub struct RawControlInfo {
+    /// Exact ALSA control name (e.g. `"Master Playback Volume"`).
     pub name: String,
+    /// ALSA element type and channel count (e.g. `"Integer x2"`).
     pub kind: String,
+    /// Human-readable formatted current values (up to 8 channels).
     pub summary: String,
 }
 
+/// Atomic audio control mutation serialized between frontends and [`AudioBackend`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ControlOp {
+    /// Sets master playback raw volume (`0..=master_vol_max`).
     MasterVol(i64),
+    /// Sets master playback switch (`true` = unmuted, `false` = muted).
     MasterMute(bool),
+    /// Switches output target (`0 = Speakers`, `1 = Headphone`) and disables auto-detect.
     OutputTarget(usize),
+    /// Toggles automatic headphone/speaker jack detection.
     HpAutoDetect(bool),
+    /// Enables or disables pure/direct DAC bypass mode.
     DirectMode(bool),
 
+    /// Selects headphone amplifier impedance gain tier (`0..=2`).
     HeadphoneGain(usize),
+    /// Selects DAC digital reconstruction filter (`0..=2`).
     SoundFilter(usize),
+    /// Sets AE-5 / AE-5 Plus RGB strip color channels `(r, g, b)`.
     LedStripColor(u8, u8, u8),
+    /// Sets addressable RGB LED count (`1..=100`) on AE-5 / AE-5 Plus.
     LedStripCount(i64),
+    /// Selects speaker surround layout index (`2.0..=5.1` or Realtek `2ch..=8ch`).
     SpeakerCfg(usize),
+    /// Sets whether front L/R speakers are full-range.
     FullRangeFront(bool),
+    /// Sets whether rear L/R speakers are full-range.
     FullRangeRear(bool),
+    /// Toggles low-frequency bass redirection to LFE.
     BassRedirection(bool),
+    /// Sets bass redirection crossover frequency step (`1..=100` for `10..=1000 Hz`).
     BassRedirectionXover(i64),
+    /// Sets bass redirection LFE gain offset in dB (`-24..=24`).
     BassRedirectionSubGainDb(i64),
 
+    /// Enables or disables the master OutFX DSP engine (`Enable OutFX Playback Switch`).
     OutFxEnable(bool),
+    /// Toggles SBX Surround virtual spatialization.
     SurroundOn(bool),
+    /// Sets SBX Surround intensity (`0..=100`).
     SurroundLevel(i64),
+    /// Toggles SBX Crystalizer dynamic enhancement.
     CrystalizerOn(bool),
+    /// Sets SBX Crystalizer intensity (`0..=100`).
     CrystalizerLevel(i64),
+    /// Toggles SBX X-Bass low-frequency enhancement.
     XBassOn(bool),
+    /// Sets SBX X-Bass intensity (`0..=100`).
     XBassLevel(i64),
+    /// Sets SBX X-Bass crossover frequency step (`1..=100` for `10..=1000 Hz`).
     XBassXover(i64),
+    /// Toggles SBX Smart Volume loudness leveling.
     SmartVolOn(bool),
+    /// Sets SBX Smart Volume compression strength (`0..=100`).
     SmartVolLevel(i64),
+    /// Selects SBX Smart Volume mode (`0 = Normal`, `1 = Loud`, `2 = Night`).
     SmartVolMode(usize),
+    /// Toggles SBX Dialog Plus vocal clarity enhancement.
     DialogPlusOn(bool),
+    /// Sets SBX Dialog Plus vocal boost strength (`0..=100`).
     DialogPlusLevel(i64),
 
+    /// Enables or disables the hardware 10-band graphic equalizer.
     EqOn(bool),
+    /// Applies a hardware EQ preset (`0..=9`) and updates stored band gains.
     EqPreset(usize),
+    /// Sets global equalizer preamp trim in dB (`-24..=24`).
     EqPreampDb(i64),
+    /// Sets an individual equalizer band (`0..=9`) gain in dB (`-24..=24`).
     EqBandDb(usize, i64),
+    /// Resets EQ preamp and all 10 bands to `0 dB`.
+    EqResetFlat,
 
+    /// Sets per-speaker calibration gain trim in dB (`channel 0..=5`, `-24..=24 dB`).
     SpkCalVolDb(usize, i64),
+    /// Sets per-speaker acoustic delay compensation in milliseconds (`channel 0..=5`).
     SpkCalDelayMs(usize, i64),
 
+    /// Selects active analog/USB recording input source index.
     InputSource(usize),
+    /// Sets recording capture raw gain (`0..=capture_vol_max`).
     CaptureVol(i64),
+    /// Sets recording capture unmuted (`true`) or muted (`false`).
     CaptureMute(bool),
+    /// Sets microphone boost switch/step (`0..=1` on CA0132, `0..=3` on Realtek).
     MicBoost(usize),
+    /// Enables or disables CrystalVoice master input DSP (`Enable InFX Capture Switch`).
     InFxEnable(bool),
+    /// Toggles CrystalVoice Noise Reduction.
     NrOn(bool),
+    /// Sets CrystalVoice Noise Reduction attenuation strength (`0..=100`).
     NrLevel(i64),
+    /// Toggles CrystalVoice Mic Smart Volume leveling.
     MicSvmOn(bool),
+    /// Sets CrystalVoice Mic Smart Volume level (`0..=100`).
     MicSvmLevel(i64),
+    /// Toggles CrystalVoice Voice Focus beamforming.
     VoiceFocusOn(bool),
+    /// Sets Voice Focus capture beam angle (`20..=180` degrees).
     VoiceFocusAngle(i64),
+    /// Toggles CrystalVoice Acoustic Echo Cancellation.
     EchoCancelOn(bool),
+    /// Selects VoiceFX hardware vocal morphing preset (`0..=13`).
     VoiceFxPreset(usize),
 
+    /// Sets analog Front channel raw volume.
     FrontVol(i64),
+    /// Sets analog Front channel unmute switch.
     FrontMute(bool),
+    /// Sets analog Surround channel raw volume.
     SurroundChVol(i64),
+    /// Sets analog Surround channel unmute switch.
     SurroundChMute(bool),
+    /// Sets analog Center channel raw volume.
     CenterVol(i64),
+    /// Sets analog Center channel unmute switch.
     CenterMute(bool),
+    /// Sets analog LFE / subwoofer channel raw volume.
     LfeVol(i64),
+    /// Sets analog LFE channel unmute switch.
     LfeMute(bool),
+    /// Sets analog Side surround channel raw volume (7.1 Realtek codecs).
     SideVol(i64),
+    /// Sets analog Side surround channel unmute switch.
     SideMute(bool),
+    /// Sets "What U Hear" loopback capture raw volume.
     WuhVol(i64),
+    /// Sets "What U Hear" loopback capture unmute switch.
     WuhMute(bool),
 }
 
 /// Frontend-agnostic control surface implemented by both live ALSA hardware (`AlsaHardwareBackend`)
 /// and the offline card simulator (`SimulatedBackend`).
 pub trait AudioBackend: Send {
+    /// Returns an immutable reference to the synchronized card state snapshot.
     fn state(&self) -> &Ae7State;
+    /// Re-reads all hardware ALSA controls (no-op in [`SimulatedBackend`]) into memory.
     fn refresh(&mut self) -> Result<(), String>;
+    /// Validates and applies a single [`ControlOp`] to the hardware/simulator state.
     fn apply(&mut self, op: ControlOp) -> Result<(), String>;
+    /// Atomically applies all SBX and EQ fields from `profile`.
     fn apply_profile(&mut self, profile: &SbxProfile) -> Result<(), String>;
+    /// Lists raw control descriptors for diagnostics, log bundles, and the Mixer inspector.
     fn raw_controls(&self) -> Vec<RawControlInfo>;
 }
 
+/// Connects to `preferred_card` (or falls back to [`SimulatedBackend`] with `CardModel::Ae7`).
 pub fn create_backend(preferred_card: Option<&str>, force_demo: bool) -> Box<dyn AudioBackend> {
     create_backend_with_demo_model(preferred_card, force_demo, CardModel::Ae7)
 }
@@ -118,12 +198,22 @@ pub fn create_backend_with_demo_model(
     }
 }
 
+/// Live ALSA [`AudioBackend`] driving `/dev/snd/controlC*` via `alsa::hctl` and `alsa::mixer`.
 pub struct AlsaHardwareBackend {
     hw_dev: String,
     state: Ae7State,
+    /// Tracks whether `FX: Equalizer Playback Switch` has been explicitly written to hardware DSP
+    /// after boot (`ca0132.c` initializes `effects_switch[EQUALIZER] = 1` while DSP receives `0`).
+    eq_switch_synced: bool,
+    /// Marks bands whose kernel `cur_ctl_vals` may disagree with DSP after a hardware preset write.
+    eq_band_cache_stale: [bool; 10],
 }
 
 impl AlsaHardwareBackend {
+    /// Opens the matching supported Sound Blaster ALSA card (`preferred` index/name or auto-detect).
+    ///
+    /// # Errors
+    /// Returns an error if no supported card is found or initial `HCtl` read fails.
     pub fn connect(preferred: Option<&str>) -> Result<Self, String> {
         let (card_idx, label) = find_supported_card(preferred)?;
         let hw_dev = format!("hw:{card_idx}");
@@ -135,11 +225,59 @@ impl AlsaHardwareBackend {
                 card_index: Some(card_idx),
                 ..Ae7State::default()
             },
+            eq_switch_synced: false,
+            eq_band_cache_stale: [false; 10],
         };
         backend.refresh()?;
         Ok(backend)
     }
 
+    /// Ensures the CA0132 DSP equalizer signal path is actually active (`Direct Mode` off,
+    /// `Enable OutFX` on, and `FX: Equalizer Playback Switch` explicitly written to DSP).
+    fn ensure_eq_enabled_on_dsp(&mut self) -> Result<(), String> {
+        if self.state.caps.has_direct_mode && self.state.direct_mode {
+            self.write_bool(ctl_names::DIRECT_MODE, false)?;
+            self.state.direct_mode = false;
+        }
+        if self.state.caps.has_sbx_dsp && !self.state.out_fx_enabled {
+            self.write_bool(ctl_names::OUT_FX_ENABLE, true)?;
+            self.state.out_fx_enabled = true;
+        }
+        let has_eq_sw = self
+            .open_hctl()
+            .map(|h| Self::has_ctl(&h, ctl_names::EQ_SW))
+            .unwrap_or(false);
+        if has_eq_sw {
+            self.write_bool(ctl_names::EQ_SW, true)?;
+        }
+        self.state.eq_on = true;
+        self.eq_switch_synced = true;
+        Ok(())
+    }
+
+    /// Writes signed `db` (`-24..=+24`) to hardware `EQ BandN`, working around stale kernel cache state.
+    fn write_eq_band_hw(&mut self, idx: usize, db: i64) -> Result<(), String> {
+        let name = ctl_names::EQ_BANDS
+            .get(idx)
+            .ok_or_else(|| format!("Invalid EQ band {idx}"))?;
+        let raw = db_to_alsa_eq_raw(db);
+        if self.eq_band_cache_stale[idx] {
+            if let Ok(hctl) = self.open_hctl() {
+                if Self::read_int(&hctl, name) == Some(raw) {
+                    // Kernel `equalizer_ctl_put()` skips DSP write if `cur_ctl_vals[idx] == raw`;
+                    // nudge by 1 step first so stale preset state in DSP is overwritten cleanly.
+                    let nudge = if raw < 48 { raw + 1 } else { raw - 1 };
+                    let _ = self.write_int(name, nudge);
+                }
+            }
+            self.eq_band_cache_stale[idx] = false;
+        }
+        self.write_int(name, raw)?;
+        self.state.eq_bands_db[idx] = db;
+        Ok(())
+    }
+
+    /// Opens and loads an ALSA `HCtl` handle for `self.hw_dev`.
     fn open_hctl(&self) -> Result<HCtl, String> {
         let cstr = CString::new(self.hw_dev.as_str()).map_err(|e| e.to_string())?;
         let hctl = HCtl::open(&cstr, false).map_err(|e| format!("HCtl::open failed: {e}"))?;
@@ -147,6 +285,7 @@ impl AlsaHardwareBackend {
         Ok(hctl)
     }
 
+    /// Reads channel 0 of a Mixer boolean control element if present.
     fn read_bool(hctl: &HCtl, name: &str) -> Option<bool> {
         let id = make_mixer_id(name);
         let elem = hctl.find_elem(&id)?;
@@ -154,10 +293,12 @@ impl AlsaHardwareBackend {
         val.get_boolean(0)
     }
 
+    /// Reads channel 0 of a Mixer integer control element as `i64`.
     fn read_int(hctl: &HCtl, name: &str) -> Option<i64> {
         Self::read_int_iface(hctl, ElemIface::Mixer, name)
     }
 
+    /// Reads channel 0 of an integer control element on `iface`.
     fn read_int_iface(hctl: &HCtl, iface: ElemIface, name: &str) -> Option<i64> {
         let id = make_elem_id(iface, name);
         let elem = hctl.find_elem(&id)?;
@@ -165,6 +306,7 @@ impl AlsaHardwareBackend {
         val.get_integer(0).map(i64::from)
     }
 
+    /// Reads up to `max_len` bytes from an ALSA `Bytes` control element on `iface`.
     fn read_bytes(hctl: &HCtl, iface: ElemIface, name: &str, max_len: usize) -> Option<Vec<u8>> {
         let id = make_elem_id(iface, name);
         let elem = hctl.find_elem(&id)?;
@@ -178,6 +320,7 @@ impl AlsaHardwareBackend {
         Some(out)
     }
 
+    /// Reads channel 0 of a Mixer enumerated control element.
     fn read_enum(hctl: &HCtl, name: &str) -> Option<usize> {
         let id = make_mixer_id(name);
         let elem = hctl.find_elem(&id)?;
@@ -185,18 +328,22 @@ impl AlsaHardwareBackend {
         val.get_enumerated(0).map(|v| v as usize)
     }
 
+    /// Returns `true` if Mixer control `name` exists on `hctl`.
     fn has_ctl(hctl: &HCtl, name: &str) -> bool {
         hctl.find_elem(&make_mixer_id(name)).is_some()
     }
 
+    /// Returns the first control name from `names` exposed by `hctl`.
     fn resolve_first<'a>(hctl: &HCtl, names: &[&'a str]) -> Option<&'a str> {
         names.iter().copied().find(|n| Self::has_ctl(hctl, n))
     }
 
+    /// Returns `true` if `ElemIface::Card` control `name` exists on `hctl`.
     fn has_card_ctl(hctl: &HCtl, name: &str) -> bool {
         hctl.find_elem(&make_elem_id(ElemIface::Card, name)).is_some()
     }
 
+    /// Determines whether this card exposes a 3rd front-panel microphone input option.
     fn has_front_mic_input(&self, card_model: CardModel) -> bool {
         // AE-7 and AE-9 expose only Rear Mic + Line In on their ACM / breakout link (no front-panel header).
         if card_model == CardModel::Ae7 || card_model == CardModel::Ae9 {
@@ -216,6 +363,7 @@ impl AlsaHardwareBackend {
         )
     }
 
+    /// Enumerates item display labels for the first matching ALSA simple-mixer enum control.
     fn read_selem_enum_names(&self, names: &[&str]) -> Vec<String> {
         let Ok(mixer) = Mixer::new(&self.hw_dev, false) else {
             return Vec::new();
@@ -238,6 +386,7 @@ impl AlsaHardwareBackend {
         Vec::new()
     }
 
+    /// Writes integer value `v` to the first present control among `candidates`.
     fn write_resolved_int(&self, candidates: &[&str], v: i64) -> Result<(), String> {
         let hctl = self.open_hctl()?;
         let name = Self::resolve_first(&hctl, candidates).ok_or_else(|| {
@@ -246,6 +395,7 @@ impl AlsaHardwareBackend {
         self.write_int(name, v)
     }
 
+    /// Writes boolean value `v` to the first present control among `candidates`.
     fn write_resolved_bool(&self, candidates: &[&str], v: bool) -> Result<(), String> {
         let hctl = self.open_hctl()?;
         let name = Self::resolve_first(&hctl, candidates).ok_or_else(|| {
@@ -254,6 +404,7 @@ impl AlsaHardwareBackend {
         self.write_bool(name, v)
     }
 
+    /// Writes enumerated index `idx` to the first present control among `candidates`.
     fn write_resolved_enum(&self, candidates: &[&str], idx: usize) -> Result<(), String> {
         let hctl = self.open_hctl()?;
         let name = Self::resolve_first(&hctl, candidates).ok_or_else(|| {
@@ -262,6 +413,7 @@ impl AlsaHardwareBackend {
         self.write_enum(name, idx)
     }
 
+    /// Writes boolean value `v` across all channels of Mixer control `name`.
     fn write_bool(&self, name: &str, v: bool) -> Result<(), String> {
         let hctl = self.open_hctl()?;
         let id = make_mixer_id(name);
@@ -278,10 +430,12 @@ impl AlsaHardwareBackend {
         Ok(())
     }
 
+    /// Writes integer value `v` across all channels of Mixer control `name`.
     fn write_int(&self, name: &str, v: i64) -> Result<(), String> {
         self.write_int_iface(ElemIface::Mixer, name, v)
     }
 
+    /// Writes integer value `v` (clamped to `i32`) across all channels of control `(iface, name)`.
     fn write_int_iface(&self, iface: ElemIface, name: &str, v: i64) -> Result<(), String> {
         let hctl = self.open_hctl()?;
         let id = make_elem_id(iface, name);
@@ -299,6 +453,7 @@ impl AlsaHardwareBackend {
         Ok(())
     }
 
+    /// Writes raw byte slice `bytes` into an `ElemIface::Card` bytes control element.
     fn write_card_bytes(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
         let hctl = self.open_hctl()?;
         let id = make_elem_id(ElemIface::Card, name);
@@ -315,6 +470,7 @@ impl AlsaHardwareBackend {
         Ok(())
     }
 
+    /// Writes enumerated index `idx` to Mixer control `name`.
     fn write_enum(&self, name: &str, idx: usize) -> Result<(), String> {
         let idx_u32 = u32::try_from(idx)
             .map_err(|_| format!("Enum index {idx} out of u32 range for '{name}'"))?;
@@ -329,6 +485,7 @@ impl AlsaHardwareBackend {
         Ok(())
     }
 
+    /// Returns whichever headphone impedance gain control name (`AE-7` or `AE-5`) is exposed.
     fn resolve_hp_gain_name(&self, hctl: &HCtl) -> &'static str {
         if Self::has_ctl(hctl, ctl_names::HP_GAIN_AE7) {
             ctl_names::HP_GAIN_AE7
@@ -337,6 +494,7 @@ impl AlsaHardwareBackend {
         }
     }
 
+    /// Returns whichever DAC reconstruction filter control name (`AE-7` or `AE-5`) is exposed.
     fn resolve_sound_filter_name(&self, hctl: &HCtl) -> &'static str {
         if Self::has_ctl(hctl, ctl_names::SOUND_FILTER_AE7) {
             ctl_names::SOUND_FILTER_AE7
@@ -420,8 +578,10 @@ impl AudioBackend for AlsaHardwareBackend {
         let family = card_model.driver_family();
         let has_sbx_dsp = Self::has_ctl(&hctl, ctl_names::OUT_FX_ENABLE)
             || Self::has_ctl(&hctl, ctl_names::SURROUND_FX_SW);
+        let has_eq_bands = Self::has_ctl(&hctl, ctl_names::EQ_BANDS[0]);
+        let has_eq_preset = Self::has_ctl(&hctl, ctl_names::EQ_PRESET);
         let has_hardware_eq =
-            Self::has_ctl(&hctl, ctl_names::EQ_SW) || Self::has_ctl(&hctl, ctl_names::EQ_BANDS[0]);
+            Self::has_ctl(&hctl, ctl_names::EQ_SW) || has_eq_bands || has_eq_preset;
         let has_hp_gain = Self::has_ctl(&hctl, ctl_names::HP_GAIN_AE7)
             || Self::has_ctl(&hctl, ctl_names::HP_GAIN_AE5);
         let has_sound_filter = Self::has_ctl(&hctl, ctl_names::SOUND_FILTER_AE7)
@@ -479,6 +639,8 @@ impl AudioBackend for AlsaHardwareBackend {
         s.caps = KernelCapabilities {
             has_sbx_dsp,
             has_hardware_eq,
+            has_eq_bands,
+            has_eq_preset,
             has_crystalvoice,
             has_capture,
             has_output_select,
@@ -641,10 +803,21 @@ impl AudioBackend for AlsaHardwareBackend {
         if let Some(v) = Self::read_int(&hctl, ctl_names::EQ_PREAMP) {
             s.eq_preamp_db = alsa_eq_raw_to_db(v);
         }
-        for (idx, name) in ctl_names::EQ_BANDS.iter().enumerate() {
-            if let Some(v) = Self::read_int(&hctl, name) {
-                s.eq_bands_db[idx] = alsa_eq_raw_to_db(v);
+        let has_eq_bands = s.caps.has_eq_bands;
+        let has_eq_preset = s.caps.has_eq_preset;
+        let cur_preset = s.eq_preset;
+        if has_eq_bands {
+            for (idx, name) in ctl_names::EQ_BANDS.iter().enumerate() {
+                if let Some(v) = Self::read_int(&hctl, name) {
+                    s.eq_bands_db[idx] = alsa_eq_raw_to_db(v);
+                }
             }
+            if has_eq_preset && cur_preset > 0 && s.eq_bands_db == [0; 10] {
+                self.eq_band_cache_stale = [true; 10];
+                s.eq_bands_db = eq_preset_bands_db(cur_preset);
+            }
+        } else if has_eq_preset {
+            s.eq_bands_db = eq_preset_bands_db(cur_preset);
         }
         for (idx, name) in ctl_names::SPK_CAL_VOLS.iter().enumerate() {
             if let Some(v) = Self::read_int(&hctl, name) {
@@ -926,25 +1099,88 @@ impl AudioBackend for AlsaHardwareBackend {
                 self.state.dialog_plus_level = v;
             }
             ControlOp::EqOn(v) => {
-                self.write_bool(ctl_names::EQ_SW, v)?;
-                self.state.eq_on = v;
+                if v {
+                    self.ensure_eq_enabled_on_dsp()?;
+                    if self.state.caps.has_eq_preamp {
+                        self.write_int(
+                            ctl_names::EQ_PREAMP,
+                            db_to_alsa_eq_raw(self.state.eq_preamp_db),
+                        )?;
+                    }
+                    if self.state.caps.has_eq_bands {
+                        let bands = self.state.eq_bands_db;
+                        for (idx, db) in bands.into_iter().enumerate() {
+                            self.write_eq_band_hw(idx, db)?;
+                        }
+                    }
+                } else {
+                    self.write_bool(ctl_names::EQ_SW, false)?;
+                    self.state.eq_on = false;
+                    self.eq_switch_synced = true;
+                }
             }
             ControlOp::EqPreset(v) => {
-                self.write_enum(ctl_names::EQ_PRESET, v)?;
-                self.state.eq_preset = v;
-                self.state.eq_bands_db = eq_preset_bands_db(v);
+                let idx = v.min(9);
+                if self.state.caps.has_eq_preset {
+                    self.write_enum(ctl_names::EQ_PRESET, idx)?;
+                }
+                self.state.eq_preset = idx;
+                let bands = eq_preset_bands_db(idx);
+                self.state.eq_bands_db = bands;
                 self.state.eq_preamp_db = 0;
+
+                if idx > 0 || self.state.eq_on {
+                    self.ensure_eq_enabled_on_dsp()?;
+                }
+                if self.state.caps.has_eq_preamp {
+                    self.write_int(ctl_names::EQ_PREAMP, db_to_alsa_eq_raw(0))?;
+                }
+                if self.state.caps.has_eq_bands {
+                    self.eq_band_cache_stale = [true; 10];
+                    for (i, db) in bands.into_iter().enumerate() {
+                        if let Some(name) = ctl_names::EQ_BANDS.get(i) {
+                            self.write_int(name, db_to_alsa_eq_raw(db))?;
+                            if db != 0 || idx == 0 {
+                                self.eq_band_cache_stale[i] = false;
+                            }
+                        }
+                    }
+                }
             }
             ControlOp::EqPreampDb(db) => {
+                let db = db.clamp(-24, 24);
+                if self.state.eq_on && !self.eq_switch_synced {
+                    self.ensure_eq_enabled_on_dsp()?;
+                }
                 self.write_int(ctl_names::EQ_PREAMP, db_to_alsa_eq_raw(db))?;
                 self.state.eq_preamp_db = db;
             }
             ControlOp::EqBandDb(idx, db) => {
-                let name = ctl_names::EQ_BANDS
-                    .get(idx)
-                    .ok_or_else(|| format!("Invalid EQ band {idx}"))?;
-                self.write_int(name, db_to_alsa_eq_raw(db))?;
-                self.state.eq_bands_db[idx] = db;
+                let db = db.clamp(-24, 24);
+                if idx >= 10 {
+                    return Err(format!("Invalid EQ band {idx}"));
+                }
+                if self.state.eq_on && !self.eq_switch_synced {
+                    self.ensure_eq_enabled_on_dsp()?;
+                }
+                self.write_eq_band_hw(idx, db)?;
+            }
+            ControlOp::EqResetFlat => {
+                if self.state.caps.has_eq_preset {
+                    self.write_enum(ctl_names::EQ_PRESET, 0)?;
+                }
+                if self.state.caps.has_eq_preamp {
+                    self.write_int(ctl_names::EQ_PREAMP, db_to_alsa_eq_raw(0))?;
+                }
+                if self.state.caps.has_eq_bands {
+                    self.eq_band_cache_stale = [false; 10];
+                    for name in &ctl_names::EQ_BANDS {
+                        self.write_int(name, db_to_alsa_eq_raw(0))?;
+                    }
+                }
+                self.state.eq_preset = 0;
+                self.state.eq_preamp_db = 0;
+                self.state.eq_bands_db = [0; 10];
             }
             ControlOp::SpkCalVolDb(idx, db) => {
                 let name = ctl_names::SPK_CAL_VOLS
@@ -1118,6 +1354,7 @@ impl AudioBackend for AlsaHardwareBackend {
     }
 }
 
+/// Formats up to 8 channels of an ALSA [`ElemValue`] into a compact summary string.
 fn format_elem_value(val: &ElemValue, etype: ElemType, count: u32) -> String {
     let mut parts = Vec::new();
     for i in 0..count.min(8) {
@@ -1136,6 +1373,7 @@ fn format_elem_value(val: &ElemValue, etype: ElemType, count: u32) -> String {
     parts.join(", ")
 }
 
+/// Constructs an ALSA [`ElemId`] for interface `iface` and control `name`.
 fn make_elem_id(iface: ElemIface, name: &str) -> ElemId {
     let mut id = ElemId::new(iface);
     if let Ok(cname) = CString::new(name) {
@@ -1144,10 +1382,12 @@ fn make_elem_id(iface: ElemIface, name: &str) -> ElemId {
     id
 }
 
+/// Shorthand for constructing an `ElemIface::Mixer` [`ElemId`].
 fn make_mixer_id(name: &str) -> ElemId {
     make_elem_id(ElemIface::Mixer, name)
 }
 
+/// Reads and parses a hexadecimal sysfs attribute under `/sys/class/sound/cardN/device/`.
 fn read_sysfs_hex(card_idx: i32, attr: &str) -> Option<u32> {
     let path = format!("/sys/class/sound/card{card_idx}/device/{attr}");
     let raw = std::fs::read_to_string(path).ok()?;
@@ -1185,6 +1425,7 @@ fn read_usb_vid_pid(card_idx: i32) -> Option<(u16, u16)> {
     None
 }
 
+/// Codec identification header parsed from `/proc/asound/cardN/codec#X`.
 struct HdaCodecMeta {
     codec_name: String,
     vendor_id: Option<u32>,
@@ -1331,6 +1572,11 @@ fn detect_card_model(card_idx: i32, card_label: &str, hctl: &HCtl) -> (CardModel
     (CardModel::GenericCa0132, "Creative CA0132".to_string())
 }
 
+/// Resolves the target ALSA sound card index and display title.
+///
+/// If `preferred` is provided (index string or card name), binds directly to that card;
+/// otherwise scans enumerated cards by Creative names, USB VID:PID (`041e:32b7`),
+/// CA0132 control fingerprints, and Creative PCI vendor ID (`0x1102`).
 fn find_supported_card(preferred: Option<&str>) -> Result<(i32, String), String> {
     if let Some(pref) = preferred {
         if let Ok(idx) = pref.parse::<i32>() {
@@ -1399,10 +1645,12 @@ pub struct SimulatedBackend {
 }
 
 impl SimulatedBackend {
+    /// Creates a simulator preconfigured for [`CardModel::Ae7`].
     pub fn new() -> Self {
         Self::with_model(CardModel::Ae7)
     }
 
+    /// Creates a simulator preconfigured for `model` with realistic capability gates.
     pub fn with_model(model: CardModel) -> Self {
         Self {
             state: Ae7State::demo_for(model),
@@ -1482,17 +1730,37 @@ impl AudioBackend for SimulatedBackend {
             ControlOp::SmartVolMode(v) => s.smart_vol_mode = v.min(2),
             ControlOp::DialogPlusOn(v) => s.dialog_plus_on = v,
             ControlOp::DialogPlusLevel(v) => s.dialog_plus_level = v.clamp(0, 100),
-            ControlOp::EqOn(v) => s.eq_on = v,
+            ControlOp::EqOn(v) => {
+                s.eq_on = v;
+                if v && s.direct_mode {
+                    s.direct_mode = false;
+                    if s.caps.has_sbx_dsp {
+                        s.out_fx_enabled = true;
+                    }
+                }
+            }
             ControlOp::EqPreset(v) => {
                 s.eq_preset = v.min(9);
                 s.eq_bands_db = eq_preset_bands_db(s.eq_preset);
                 s.eq_preamp_db = 0;
+                if s.eq_preset > 0 {
+                    s.eq_on = true;
+                    s.direct_mode = false;
+                    if s.caps.has_sbx_dsp {
+                        s.out_fx_enabled = true;
+                    }
+                }
             }
             ControlOp::EqPreampDb(v) => s.eq_preamp_db = v.clamp(-24, 24),
             ControlOp::EqBandDb(i, v) => {
                 if i < 10 {
                     s.eq_bands_db[i] = v.clamp(-24, 24);
                 }
+            }
+            ControlOp::EqResetFlat => {
+                s.eq_preset = 0;
+                s.eq_preamp_db = 0;
+                s.eq_bands_db = [0; 10];
             }
             ControlOp::SpkCalVolDb(i, v) => {
                 if i < 6 {
@@ -1719,10 +1987,14 @@ fn validate_op_capabilities(state: &Ae7State, op: ControlOp) -> Result<(), Strin
         {
             reject("Hardware SBX DSP is not exposed by this card")
         }
-        ControlOp::EqOn(_) | ControlOp::EqPreset(_) | ControlOp::EqBandDb(..)
-            if !caps.has_hardware_eq =>
-        {
-            reject("Hardware 10-band EQ is not exposed by this card")
+        ControlOp::EqOn(_) | ControlOp::EqResetFlat if !caps.has_hardware_eq => {
+            reject("Hardware equalizer is not exposed by this card")
+        }
+        ControlOp::EqPreset(_) if !caps.has_hardware_eq || (!caps.has_eq_preset && !caps.has_eq_bands) => {
+            reject("Hardware EQ presets are unavailable on this card")
+        }
+        ControlOp::EqBandDb(..) if !caps.has_hardware_eq || !caps.has_eq_bands => {
+            reject("Hardware 10-band EQ tuning controls are disabled in this kernel (<= 6.16 without DKMS)")
         }
         ControlOp::EqPreampDb(_) if !caps.has_hardware_eq || !caps.has_eq_preamp => {
             reject("Hardware EQ Preamp is unavailable on this card")
@@ -1766,6 +2038,7 @@ fn validate_op_capabilities(state: &Ae7State, op: ControlOp) -> Result<(), Strin
     }
 }
 
+/// Decomposes `profile` into sequential [`ControlOp`] updates filtered by card capabilities.
 fn apply_profile_ops<B: AudioBackend + ?Sized>(
     backend: &mut B,
     profile: &SbxProfile,
@@ -1792,13 +2065,16 @@ fn apply_profile_ops<B: AudioBackend + ?Sized>(
         if caps.has_eq_preamp {
             backend.apply(ControlOp::EqPreampDb(profile.eq_preamp_db))?;
         }
-        for (i, &db) in profile.eq_bands_db.iter().enumerate() {
-            backend.apply(ControlOp::EqBandDb(i, db))?;
+        if caps.has_eq_bands {
+            for (i, &db) in profile.eq_bands_db.iter().enumerate() {
+                backend.apply(ControlOp::EqBandDb(i, db))?;
+            }
         }
     }
     Ok(())
 }
 
+/// Formats a boolean switch as `"ON"` or `"OFF"` for raw control tables.
 fn bool_str(v: bool) -> String {
     if v { "ON" } else { "OFF" }.to_string()
 }

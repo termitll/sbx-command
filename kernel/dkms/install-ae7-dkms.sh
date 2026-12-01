@@ -1,9 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds and installs the extended snd-hda-codec-ca0132 DKMS module for Sound Blaster AE-7.
-# Supports both modern kernels (>= 6.17: sound/hda/codecs/ca0132.c) and older Ubuntu
-# kernels (5.10..6.16: sound/pci/hda/patch_ca0132.c).
+# ==============================================================================
+# install-ae7-dkms.sh
+# Builds and installs the extended `snd-hda-codec-ca0132` DKMS module for Sound
+# Blaster AE-7 / AE-5 / Z cards (`EQ Band0..9`, `EQ Preamp`, `Direct Mode`,
+# `Speaker Cal`, `Sub Gain`, and `NR Level`). Supports both modern kernels
+# (>= 6.17: `sound/hda/codecs/ca0132.c`) and older distro kernels
+# (5.10..6.16: `sound/pci/hda/patch_ca0132.c`).
+#
+# Usage:
+#   sudo sbx-install-dkms [kernel_version]   # Defaults to running `uname -r`
+#
+# Source resolution:
+#   1. Prefers local kernel headers/source packages if installed cleanly under
+#      `/lib/modules/$KVER/source` or `/usr/src/linux*`.
+#   2. Falls back to fetching matching tag files over HTTPS from kernel.org cgit
+#      and verifies zero HTML error responses before applying strict `--fuzz=0` patch.
+#
+# Side effects:
+#   - Compiles test build cleanly in temporary stage directory first
+#   - Copies patched sources to `/usr/src/ca0132-ae7-sbc-0.1.0`
+#   - Runs `dkms remove/add/build/install` and `depmod -a "$KVER"`
+# ==============================================================================
 
 SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}")"
 SCRIPT_DIR="$(cd "$(dirname "$SELF_PATH")" && pwd)"
@@ -59,6 +78,7 @@ done
 BASE_STABLE="https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/plain"
 BASE_TORVALDS="https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/plain"
 
+# Fetches a relative kernel source path from local tree or upstream TLS cgit mirrors.
 fetch_kfile() {
   local rel="$1"
   local out="$2"
@@ -98,6 +118,9 @@ else
     fetch_kfile "sound/pci/hda/$hdr" "$TMP_STAGE/common/$hdr"
   done
 fi
+
+# Ensure EQ Band0..9 tuning controls are enabled even on <= 6.16 kernels (upstream commented out until 6.17).
+sed -i 's|^/\*[[:space:]]*#define ENABLE_TUNING_CONTROLS[[:space:]]*\*/|#define ENABLE_TUNING_CONTROLS|' "$TMP_STAGE/codecs/ca0132.c"
 
 echo "[i] Applying Sound Blaster Command extension patch (strict --fuzz=0)..."
 if ! (cd "$TMP_STAGE/codecs" && patch -p4 --fuzz=0 < "$PATCH_FILE"); then

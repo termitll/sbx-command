@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# ==============================================================================
+# build-rpm.sh
 # Builds an RPM package for Fedora or openSUSE from the current repository tree.
+#
 # Flags:
-#   --gtk (default): builds sbx-command (GTK4)
-#   --kde:           builds sbx-command-kde (Qt 6 / KDE Plasma 6)
-# Optional env:
+#   --gtk (default)              Builds `sbx-command` (GTK4 frontend)
+#   --kde                        Builds `sbx-command-kde` (Qt 6 / KDE Plasma 6 frontend)
+#
+# Environment variables:
+#   PKG_VARIANT=gtk|kde          Alternate way to select package variant
 #   VENDOR_DIR=/path/to/vendor   Reuse pre-vendored Cargo crates for offline builds
-#   DISTRO_TAG=.fc45             Override RPM Release distro tag (auto-detected if empty)
+#   DISTRO_TAG=.fc45             Override RPM Release distro tag (auto-detected from /etc/os-release if empty)
+#
+# Output:
+#   Written to `dist/*.rpm` (excluding `.src.rpm` debug/source bundles)
+# ==============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -38,7 +47,7 @@ else
   SPEC_FILE="$REPO_DIR/packaging/rpm/sbx-command.spec"
 fi
 
-PKG_VER="0.5.1"
+PKG_VER="0.6.0"
 OUT_DIR="$REPO_DIR/dist"
 
 DISTRO_TAG="${DISTRO_TAG:-}"

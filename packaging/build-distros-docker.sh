@@ -1,15 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds native GTK4 or KDE Plasma 6 (Qt 6) packages inside Docker containers for:
-#   - Ubuntu 24.04 LTS (noble) -> .deb
-#   - Debian 13 (trixie)       -> .deb
-#   - Fedora 45                -> .rpm
-#   - openSUSE Tumbleweed      -> .rpm
-#   - openSUSE Leap 16.0       -> .rpm
-#   - Arch Linux               -> .pkg.tar.zst
+# ==============================================================================
+# build-distros-docker.sh
+# Builds clean native GTK4 or KDE Plasma 6 (Qt 6) distro packages inside
+# reproducible Docker containers using vendored Cargo crates from the host cache:
+#   - Ubuntu 24.04 LTS (noble) -> `.deb`
+#   - Debian 13 (trixie)       -> `.deb`
+#   - Fedora 45                -> `.rpm`
+#   - openSUSE Tumbleweed      -> `.rpm`
+#   - openSUSE Leap 16.0       -> `.rpm`
+#   - Arch Linux               -> `.pkg.tar.zst`
 #
-# Usage: ./packaging/build-distros-docker.sh [--gtk|--kde] [all|ubuntu24.04 debian fedora45 opensuse-tw opensuse-leap arch]
+# Usage:
+#   ./packaging/build-distros-docker.sh [--gtk|--kde] [all|ubuntu24.04 debian fedora45 opensuse-tw opensuse-leap arch]
+#
+# Output:
+#   Writes artifacts into `dist/` owned by the calling host UID:GID and refreshes
+#   `dist/SHA256SUMS.txt` across all `.deb`, `.rpm`, and `.pkg.tar.*` packages.
+# ==============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -56,16 +65,12 @@ SRC_COPY="$STAGE/repo"
 echo "[0] Vendoring Cargo dependencies cleanly from host cache ($VARIANT)..."
 cargo vendor --manifest-path "$REPO_DIR/app/Cargo.toml" --locked "$VENDOR_DIR" >/dev/null 2>&1
 mkdir -p "$SRC_COPY"
-cp -a \
-  "$REPO_DIR/app" \
-  "$REPO_DIR/configs" \
-  "$REPO_DIR/kde" \
-  "$REPO_DIR/kernel" \
-  "$REPO_DIR/packaging" \
-  "$REPO_DIR/scripts" \
-  "$REPO_DIR/README.md" \
-  "$SRC_COPY/"
-rm -rf "$SRC_COPY/app/target" "$SRC_COPY/kde/build"
+# Stage source tree via tar --exclude so multi-gigabyte target/ and kde/build/ never fill tmpfs /tmp.
+tar -C "$REPO_DIR" \
+  --exclude=app/target \
+  --exclude=kde/build \
+  -cf - app configs kde kernel packaging scripts README.md \
+  | tar -C "$SRC_COPY" -xf -
 
 chmod +x \
   "$SRC_COPY/packaging/stage-tree.sh" \
@@ -82,6 +87,7 @@ replace-with = "vendored-sources"
 directory = "/work/vendor"
 EOF
 
+# Runs a Debian/Ubuntu container build, installing Rustup if `force_rustup=1` (e.g. for Edition 2024 on Ubuntu 24.04).
 build_deb_container() {
   local title="$1"
   local image="$2"
@@ -98,9 +104,13 @@ build_deb_container() {
       echo '\''Acquire::ForceIPv4 "true";'\'' > /etc/apt/apt.conf.d/99force-ipv4
       if ! apt-get update -qq 2>/tmp/apt.err; then
         if [[ -f /etc/apt/sources.list.d/debian.sources ]] && grep -q "Not live until" /tmp/apt.err && ! grep -qvE "^(W:|E:|Err:|Get:|Hit:|Sub-process|Reading)" /tmp/apt.err; then
-          echo "[!] Host clock lags Debian updates/security InRelease timestamp; using OpenPGP-signed stable suite only..."
+          echo "[!] Host clock lags Debian updates/security OpenPGP signature creation time; using OpenPGP-signed stable suite only..."
           awk -v RS= '\''!/debian-security/{gsub(/Suites: stable stable-updates/, "Suites: stable"); printf "%s\n\n", $0}'\'' /etc/apt/sources.list.d/debian.sources > /tmp/debian.sources
           mv /tmp/debian.sources /etc/apt/sources.list.d/debian.sources
+          apt-get update -qq
+        elif grep -q "is not valid yet" /tmp/apt.err && ! grep -qvE "^(W:|E:|Err:|Get:|Hit:|Sub-process|Reading)" /tmp/apt.err; then
+          echo "[!] Host clock lags Ubuntu InRelease timestamp; enabling Acquire::Check-Date=false while keeping OpenPGP/SHA-256 verification..."
+          echo '\''Acquire::Check-Date "false";'\'' > /etc/apt/apt.conf.d/99clock-skew
           apt-get update -qq
         else
           cat /tmp/apt.err >&2
@@ -140,6 +150,7 @@ build_deb_container() {
     '
 }
 
+# Builds a Fedora 45 RPM inside `fedora:45` and copies `.fc45` packages to `dist/`.
 build_fedora45() {
   echo "=== Building Fedora 45 .rpm ($VARIANT) ==="
   docker run --rm \
@@ -163,6 +174,7 @@ build_fedora45() {
     '
 }
 
+# Builds an openSUSE Tumbleweed or Leap RPM with explicit `DISTRO_TAG`.
 build_opensuse() {
   local img="$1"
   local tag="$2"
@@ -189,6 +201,7 @@ build_opensuse() {
     '
 }
 
+# Builds an Arch Linux `.pkg.tar.zst` under a non-root `builder` user (required by `makepkg`).
 build_arch() {
   echo "=== Building Arch Linux .pkg.tar.zst ($VARIANT) ==="
   docker run --rm \

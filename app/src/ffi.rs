@@ -12,13 +12,16 @@ use serde::Serialize;
 use crate::alsa_backend::{AudioBackend, ControlOp, create_backend_with_demo_model};
 use crate::diagnostics::collect_diagnostics;
 use crate::i18n::{localize_profile_name, text};
+use crate::logs::{collect_log_report, save_log_report, suggested_log_filename};
 use crate::model::{
     Ae7State, CardModel, EQ_BAND_LABELS, MIC_BOOST_STEPS, SPEAKER_CONFIGS, SbxProfile,
     VOICEFX_PRESETS, master_percent,
 };
 use crate::profiles::{load_all_profiles, save_custom_profile};
 use crate::settings::{AppSettings, Lang, LangPreference, load_settings, save_settings};
+use crate::{APP_REPO_URL, APP_VERSION};
 
+/// Mutable backend session state wrapped by [`SbxCoreHandle`].
 struct CoreInner {
     backend: Box<dyn AudioBackend>,
     preferred_card: Option<String>,
@@ -31,6 +34,7 @@ pub struct SbxCoreHandle {
     inner: Mutex<CoreInner>,
 }
 
+/// JSON payload returned by [`sbx_core_state_json`].
 #[derive(Serialize)]
 struct StatePayload<'a> {
     state: &'a Ae7State,
@@ -41,16 +45,34 @@ struct StatePayload<'a> {
     voicefx_presets: [&'static str; 14],
 }
 
+/// Generic JSON success/error envelope returned by mutating FFI calls.
 #[derive(Serialize)]
 struct OpResult {
     ok: bool,
     error: Option<String>,
 }
 
+/// Profile entry pairing a localized UI display name with its underlying [`SbxProfile`].
 #[derive(Serialize)]
 struct LocalizedProfile {
     localized_name: String,
     profile: SbxProfile,
+}
+
+/// Application version and repository URL payload returned by [`sbx_core_app_info_json`].
+#[derive(Serialize)]
+struct AppInfoPayload {
+    version: &'static str,
+    repo_url: &'static str,
+}
+
+/// Log collector result payload returned by [`sbx_core_collect_logs_json`].
+#[derive(Serialize)]
+struct LogBundlePayload {
+    ok: bool,
+    suggested_filename: String,
+    report: String,
+    error: Option<String>,
 }
 
 /// Converts a nullable C string into a trimmed non-empty `String`.
@@ -64,6 +86,7 @@ fn cstr_opt(ptr: *const c_char) -> Option<String> {
     if s.is_empty() { None } else { Some(s) }
 }
 
+/// Resolves an explicit FFI language tag or falls back to the saved `settings.json` locale.
 fn parse_lang(ptr: *const c_char) -> Lang {
     cstr_opt(ptr)
         .and_then(|s| LangPreference::parse(&s))
@@ -71,6 +94,7 @@ fn parse_lang(ptr: *const c_char) -> Lang {
         .resolve()
 }
 
+/// Language dropdown option metadata serialized inside [`sbx_core_languages_json`].
 #[derive(Serialize)]
 struct LangOption {
     code: &'static str,
@@ -80,6 +104,8 @@ struct LangOption {
 
 /// Returns the language selector list with `"System"` fixed at index 0, followed by `Lang::ALL`.
 /// Keeping index 0 as `"System"` mirrors `LangPreference` so Qt combo indices stay 1:1.
+///
+/// The returned JSON string must be freed by the caller via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_languages_json() -> *mut c_char {
     let mut items = Vec::with_capacity(Lang::ALL.len() + 1);
@@ -96,6 +122,12 @@ pub extern "C" fn sbx_core_languages_json() -> *mut c_char {
     into_c_json(&items)
 }
 
+/// Normalizes a C string language code (`"en"`, `"ru"`, `"system"`, etc.) into its serde key
+/// (or empty string if unrecognized).
+///
+/// # Safety
+/// If non-null, `lang` must point to a valid NUL-terminated C string.
+/// The returned `*mut c_char` must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_parse_lang(lang: *const c_char) -> *mut c_char {
     let code = cstr_opt(lang)
@@ -107,6 +139,11 @@ pub extern "C" fn sbx_core_parse_lang(lang: *const c_char) -> *mut c_char {
         .into_raw()
 }
 
+/// Resolves `"System"`, null, or an explicit locale preference to a concrete [`Lang`] serde code.
+///
+/// # Safety
+/// If non-null, `pref` must point to a valid NUL-terminated C string.
+/// The returned `*mut c_char` must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_resolve_lang(pref: *const c_char) -> *mut c_char {
     let resolved = parse_lang(pref).serde_code();
@@ -115,6 +152,7 @@ pub extern "C" fn sbx_core_resolve_lang(pref: *const c_char) -> *mut c_char {
         .into_raw()
 }
 
+/// Serializes `value` into a heap-allocated NUL-terminated JSON C string.
 fn into_c_json<T: Serialize>(value: &T) -> *mut c_char {
     let serialized = serde_json::to_string(value).unwrap_or_else(|_| "{}".to_string());
     CString::new(serialized)
@@ -122,6 +160,7 @@ fn into_c_json<T: Serialize>(value: &T) -> *mut c_char {
         .into_raw()
 }
 
+/// Wraps a `Result<(), String>` into an `OpResult` JSON C string (`{"ok":...,"error":...}`).
 fn op_result_ptr(res: Result<(), String>) -> *mut c_char {
     let payload = match res {
         Ok(()) => OpResult {
@@ -136,12 +175,18 @@ fn op_result_ptr(res: Result<(), String>) -> *mut c_char {
     into_c_json(&payload)
 }
 
+/// Parses an optional `--demo-model` string, defaulting to [`CardModel::Ae7`].
 fn parse_demo_model(ptr: *const c_char) -> CardModel {
     cstr_opt(ptr)
         .and_then(|s| CardModel::from_cli_str(&s))
         .unwrap_or(CardModel::Ae7)
 }
 
+/// Allocates and connects a new [`SbxCoreHandle`] with explicit card and demo-model selection.
+///
+/// # Safety
+/// Non-null `preferred_card` and `demo_model` pointers must be valid NUL-terminated C strings.
+/// The returned handle must eventually be freed once with [`sbx_core_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_new_with_model(
     preferred_card: *const c_char,
@@ -161,11 +206,21 @@ pub extern "C" fn sbx_core_new_with_model(
     }))
 }
 
+/// Convenience constructor calling [`sbx_core_new_with_model`] with default `Ae7` demo model.
+///
+/// # Safety
+/// Non-null `preferred_card` must be a valid NUL-terminated C string.
+/// The returned handle must be freed once with [`sbx_core_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_new(preferred_card: *const c_char, force_demo: bool) -> *mut SbxCoreHandle {
     sbx_core_new_with_model(preferred_card, force_demo, std::ptr::null())
 }
 
+/// Releases an [`SbxCoreHandle`] previously allocated by [`sbx_core_new`] or [`sbx_core_new_with_model`].
+///
+/// # Safety
+/// `handle` may be null (no-op), or must be a valid pointer returned once by `sbx_core_new*`
+/// and not accessed concurrently or freed twice.
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_free(handle: *mut SbxCoreHandle) {
     if !handle.is_null() {
@@ -176,6 +231,10 @@ pub extern "C" fn sbx_core_free(handle: *mut SbxCoreHandle) {
     }
 }
 
+/// Re-probes ALSA hardware (or resets the simulator) inside `handle` using the initial card filter.
+///
+/// # Safety
+/// Non-null `handle` must point to a live [`SbxCoreHandle`]. Thread-safe via internal mutex.
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_rescan(handle: *mut SbxCoreHandle) {
     // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle` prevents concurrent `&mut` aliasing across threads.
@@ -190,6 +249,11 @@ pub extern "C" fn sbx_core_rescan(handle: *mut SbxCoreHandle) {
     }
 }
 
+/// Serializes the active [`Ae7State`], derived `master_percent`, and static UI labels as JSON.
+///
+/// # Safety
+/// Non-null `handle` must point to a live [`SbxCoreHandle`].
+/// The returned JSON string must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_state_json(handle: *const SbxCoreHandle) -> *mut c_char {
     // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle`.
@@ -217,6 +281,11 @@ pub extern "C" fn sbx_core_state_json(handle: *const SbxCoreHandle) -> *mut c_ch
     into_c_json(&payload)
 }
 
+/// Deserializes a [`ControlOp`] JSON payload and applies it to the active audio backend.
+///
+/// # Safety
+/// Non-null `handle` must point to a live [`SbxCoreHandle`], and non-null `op_json` must be a
+/// valid NUL-terminated UTF-8 C string. Caller must free the returned JSON via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_apply_op_json(
     handle: *mut SbxCoreHandle,
@@ -238,6 +307,11 @@ pub extern "C" fn sbx_core_apply_op_json(
     }
 }
 
+/// Collects localized diagnostic items for `handle` and returns them as a JSON array.
+///
+/// # Safety
+/// Non-null `handle` must point to a live [`SbxCoreHandle`]; non-null `lang` must be a valid
+/// NUL-terminated C string. Returned string must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_diagnostics_json(
     handle: *const SbxCoreHandle,
@@ -254,6 +328,11 @@ pub extern "C" fn sbx_core_diagnostics_json(
     into_c_json(&items)
 }
 
+/// Enumerates all raw ALSA kcontrols (or simulated controls) as a JSON array.
+///
+/// # Safety
+/// Non-null `handle` must point to a live [`SbxCoreHandle`].
+/// Returned string must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_raw_controls_json(handle: *const SbxCoreHandle) -> *mut c_char {
     // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle`.
@@ -267,6 +346,11 @@ pub extern "C" fn sbx_core_raw_controls_json(handle: *const SbxCoreHandle) -> *m
     into_c_json(&raw)
 }
 
+/// Returns built-in + custom SBX profiles paired with localized display titles in JSON.
+///
+/// # Safety
+/// Non-null `lang` must be a valid NUL-terminated C string.
+/// Returned string must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_profiles_json(lang: *const c_char) -> *mut c_char {
     let l = parse_lang(lang);
@@ -280,6 +364,11 @@ pub extern "C" fn sbx_core_profiles_json(lang: *const c_char) -> *mut c_char {
     into_c_json(&items)
 }
 
+/// Applies an entire serialized [`SbxProfile`] to the active audio backend.
+///
+/// # Safety
+/// Non-null `handle` must point to a live [`SbxCoreHandle`], and non-null `profile_json`
+/// must be a valid NUL-terminated JSON C string. Returned string must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_apply_profile_json(
     handle: *mut SbxCoreHandle,
@@ -301,6 +390,11 @@ pub extern "C" fn sbx_core_apply_profile_json(
     }
 }
 
+/// Snapshots the current SBX + EQ state from `handle` and saves it to `profiles.json` under `name`.
+///
+/// # Safety
+/// Non-null `handle` must point to a live [`SbxCoreHandle`] and non-null `name` must be a valid
+/// NUL-terminated C string. Returned string must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_save_profile_json(
     handle: *const SbxCoreHandle,
@@ -320,11 +414,18 @@ pub extern "C" fn sbx_core_save_profile_json(
     op_result_ptr(save_custom_profile(&prof))
 }
 
+/// Loads persisted [`AppSettings`] from disk as JSON.
+///
+/// Returned string must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_load_settings_json() -> *mut c_char {
     into_c_json(&load_settings())
 }
 
+/// Deserializes and saves [`AppSettings`] JSON to disk, returning `true` on valid input.
+///
+/// # Safety
+/// Non-null `settings_json` must point to a valid NUL-terminated C string.
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_save_settings_json(settings_json: *const c_char) -> bool {
     let Some(raw) = cstr_opt(settings_json) else {
@@ -337,11 +438,97 @@ pub extern "C" fn sbx_core_save_settings_json(settings_json: *const c_char) -> b
     true
 }
 
+/// Returns the full localized [`crate::i18n::Text`] string dictionary for `lang` as JSON.
+///
+/// # Safety
+/// Non-null `lang` must be a valid NUL-terminated C string.
+/// Returned string must be freed via [`sbx_core_string_free`].
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_i18n_json(lang: *const c_char) -> *mut c_char {
     into_c_json(text(parse_lang(lang)))
 }
 
+/// Returns application metadata (`version`, `repo_url`) as JSON.
+///
+/// Returned string must be freed via [`sbx_core_string_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn sbx_core_app_info_json() -> *mut c_char {
+    into_c_json(&AppInfoPayload {
+        version: APP_VERSION,
+        repo_url: APP_REPO_URL,
+    })
+}
+
+/// Collects a full redacted diagnostic log bundle for `handle` and returns `LogBundlePayload` JSON.
+///
+/// Note: reads `state` and `raw_controls` under the mutex, then drops the lock before running
+/// slow system commands (`lspci`, `journalctl`, etc.) so UI calls never block on log collection.
+///
+/// # Safety
+/// Non-null `handle` must point to a live [`SbxCoreHandle`]; non-null `lang` and `frontend` must
+/// be valid NUL-terminated C strings. Returned string must be freed via [`sbx_core_string_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn sbx_core_collect_logs_json(
+    handle: *const SbxCoreHandle,
+    lang: *const c_char,
+    frontend: *const c_char,
+) -> *mut c_char {
+    // SAFETY: Shared reference into `Mutex`-protected `SbxCoreHandle`.
+    let Some(h) = (unsafe { handle.as_ref() }) else {
+        return into_c_json(&LogBundlePayload {
+            ok: false,
+            suggested_filename: suggested_log_filename(),
+            report: String::new(),
+            error: Some("Null core handle".to_string()),
+        });
+    };
+    let (state, raw) = {
+        let Ok(guard) = h.inner.lock() else {
+            return into_c_json(&LogBundlePayload {
+                ok: false,
+                suggested_filename: suggested_log_filename(),
+                report: String::new(),
+                error: Some("Core lock poisoned".to_string()),
+            });
+        };
+        (guard.backend.state().clone(), guard.backend.raw_controls())
+    };
+    let frontend_label = cstr_opt(frontend).unwrap_or_else(|| "KDE Plasma 6 / Qt 6".to_string());
+    let report = collect_log_report(&state, &raw, parse_lang(lang), &frontend_label);
+    into_c_json(&LogBundlePayload {
+        ok: true,
+        suggested_filename: suggested_log_filename(),
+        report,
+        error: None,
+    })
+}
+
+/// Atomically saves collected log report `content` to `path` with `0600` Unix permissions.
+///
+/// # Safety
+/// Non-null `path` and `content` must point to valid NUL-terminated UTF-8 C strings.
+/// Returned JSON string must be freed via [`sbx_core_string_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn sbx_core_save_log_file_json(
+    path: *const c_char,
+    content: *const c_char,
+) -> *mut c_char {
+    let Some(target) = cstr_opt(path) else {
+        return op_result_ptr(Err("Empty log file path".to_string()));
+    };
+    if content.is_null() {
+        return op_result_ptr(Err("Null log content".to_string()));
+    }
+    // SAFETY: Caller guarantees valid NUL-terminated UTF-8 C string.
+    let body = unsafe { CStr::from_ptr(content) }.to_string_lossy();
+    op_result_ptr(save_log_report(std::path::Path::new(&target), &body))
+}
+
+/// Frees any `*mut c_char` string previously allocated and returned by this crate's FFI functions.
+///
+/// # Safety
+/// `ptr` may be null (no-op), or must have been produced by `CString::into_raw` inside `sbx_core`
+/// and must not be freed more than once.
 #[unsafe(no_mangle)]
 pub extern "C" fn sbx_core_string_free(ptr: *mut c_char) {
     if !ptr.is_null() {
@@ -368,6 +555,12 @@ mod ffi_tests {
         let res_str = unsafe { CStr::from_ptr(res_ptr) }.to_string_lossy().into_owned();
         sbx_core_string_free(res_ptr);
         assert!(res_str.contains(r#""ok":true"#), "{res_str}");
+
+        let reset_json = CString::new(r#""EqResetFlat""#).unwrap();
+        let reset_ptr = sbx_core_apply_op_json(h, reset_json.as_ptr());
+        let reset_str = unsafe { CStr::from_ptr(reset_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(reset_ptr);
+        assert!(reset_str.contains(r#""ok":true"#), "{reset_str}");
 
         let state_ptr = sbx_core_state_json(h);
         let state_str = unsafe { CStr::from_ptr(state_ptr) }.to_string_lossy().into_owned();
@@ -408,6 +601,19 @@ mod ffi_tests {
             .into_owned();
         sbx_core_string_free(resolved_ptr);
         assert!(!resolved_str.is_empty());
+
+        let info_ptr = sbx_core_app_info_json();
+        let info_str = unsafe { CStr::from_ptr(info_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(info_ptr);
+        assert!(info_str.contains(APP_VERSION), "{info_str}");
+        assert!(info_str.contains(APP_REPO_URL), "{info_str}");
+
+        let fe = CString::new("KDE Plasma 6 Test").unwrap();
+        let logs_ptr = sbx_core_collect_logs_json(h, ru.as_ptr(), fe.as_ptr());
+        let logs_str = unsafe { CStr::from_ptr(logs_ptr) }.to_string_lossy().into_owned();
+        sbx_core_string_free(logs_ptr);
+        assert!(logs_str.contains(r#""ok":true"#), "{logs_str}");
+        assert!(logs_str.contains("KDE Plasma 6 Test"), "{logs_str}");
 
         sbx_core_free(h);
     }

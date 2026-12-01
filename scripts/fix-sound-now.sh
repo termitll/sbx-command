@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# ==============================================================================
+# fix-sound-now.sh
 # Immediate runtime sound fix for supported Sound Blaster cards on Linux:
 #   - Sound Blaster AE-7 / AE-5 / AE-5 Plus / Z / Z SE (CA0132 'Output Select')
 #   - Sound Blaster AE-9 / AE-9 PE (verzic/sb-ae9 'AE-9 Output', capture disabled for safety)
@@ -8,8 +10,14 @@ set -euo pipefail
 #   - Sound Blaster Audigy Fx Pro (USB Audio ALC4082)
 #
 # Usage:
-#   sbx-fix-sound headphone   # Route audio to Headphones
-#   sbx-fix-sound speakers    # Route audio to Speakers / Line-Out
+#   sbx-fix-sound headphone   # Route audio to Headphones (also accepts: headphones, hp)
+#   sbx-fix-sound speakers    # Route audio to Speakers / Line-Out (also: speaker, line, spk)
+#
+# Side effects:
+#   - Updates ALSA mixer output routing and playback levels on the detected card
+#   - Copies WirePlumber rule `51-ae7.conf` into ~/.config/wireplumber/wireplumber.conf.d/
+#   - Restarts user `wireplumber` service if active, and persists state via `sudo alsactl store`
+# ==============================================================================
 
 TARGET="${1:-headphone}"
 SELF_PATH="$(readlink -f "${BASH_SOURCE[0]}")"

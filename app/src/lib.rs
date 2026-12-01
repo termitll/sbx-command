@@ -1,10 +1,31 @@
+//! Shared core library (`sbx_core`) for Sound Blaster AE-series control.
+//!
+//! This crate houses all hardware-independent domain types, ALSA mixer and
+//! HDA/USB card detection backends, XDG profile/settings persistence, locale
+//! tables, system diagnostics, and an optional C ABI (`kde-ffi` feature) used
+//! by the KDE Plasma 6 / Qt 6 frontend.
+
+/// Semantic version of the application package (`CARGO_PKG_VERSION`).
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Upstream source repository URL displayed in the About view and logs.
+pub const APP_REPO_URL: &str = "https://github.com/termitll/sbx-command";
+
+/// ALSA hardware and simulated backends, card auto-detection, and mixer ops.
 pub mod alsa_backend;
+/// Runtime system diagnostics covering driver, WirePlumber, and mixer state.
 pub mod diagnostics;
+/// C ABI exports consumed by the KDE Plasma 6 / Qt 6 frontend.
 #[cfg(feature = "kde-ffi")]
 pub mod ffi;
+/// Localization lookup tables and profile name translation helpers.
 pub mod i18n;
+/// Diagnostic log report collector with sensitive-value redaction.
+pub mod logs;
+/// Core card state, hardware capabilities, SBX profiles, and ALSA scaling math.
 pub mod model;
+/// Built-in and user-defined custom SBX preset storage (`profiles.json`).
 pub mod profiles;
+/// Persistent UI theme and language preferences with desktop auto-detection.
 pub mod settings;
 
 #[cfg(test)]
@@ -237,5 +258,46 @@ mod tests {
             assert_eq!(mode, 0o600);
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn eq_reset_flat_and_preset_enable_eq() {
+        let mut sim = SimulatedBackend::new();
+        sim.apply(ControlOp::DirectMode(true)).unwrap();
+        assert!(sim.state().direct_mode);
+
+        // Selecting a non-Flat preset auto-activates OutFX & EQ and populates bands.
+        sim.apply(ControlOp::EqPreset(8)).unwrap();
+        assert!(sim.state().eq_on);
+        assert!(!sim.state().direct_mode);
+        assert!(sim.state().out_fx_enabled);
+        assert_eq!(sim.state().eq_preset, 8);
+        assert_eq!(sim.state().eq_bands_db, eq_preset_bands_db(8));
+
+        sim.apply(ControlOp::EqPreampDb(4)).unwrap();
+        sim.apply(ControlOp::EqResetFlat).unwrap();
+        assert_eq!(sim.state().eq_preset, 0);
+        assert_eq!(sim.state().eq_preamp_db, 0);
+        assert_eq!(sim.state().eq_bands_db, [0; 10]);
+    }
+
+    #[test]
+    fn log_collector_includes_version_repo_and_redacts_home() {
+        let sim = SimulatedBackend::new();
+        let raw = sim.raw_controls();
+        let report = crate::logs::collect_log_report(sim.state(), &raw, Lang::En, "TestRunner");
+        assert!(report.contains(crate::APP_VERSION));
+        assert!(report.contains(crate::APP_REPO_URL));
+        assert!(report.contains("Active ALSA Raw Controls"));
+
+        if let Ok(home) = std::env::var("HOME") {
+            let trimmed = home.trim();
+            if !trimmed.is_empty() && trimmed != "/" {
+                let sample = format!("path={trimmed}/secret/file.conf");
+                let cleaned = crate::logs::redact_sensitive(&sample);
+                assert!(!cleaned.contains(trimmed));
+                assert!(cleaned.contains("~/secret/file.conf"));
+            }
+        }
     }
 }

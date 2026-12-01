@@ -1,3 +1,10 @@
+//! Persistent UI settings (`settings.json`), theme resolution, and locale detection.
+//!
+//! Settings live under `$XDG_CONFIG_HOME/sbx-command/settings.json` (or
+//! `~/.config/sbx-command/settings.json`) and fall back gracefully to desktop
+//! environment hints (`GTK_THEME`, GSettings `color-scheme`, POSIX locale vars,
+//! and KDE `plasma-localerc`) when set to `System`.
+
 use std::fs;
 use std::path::PathBuf;
 
@@ -9,15 +16,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::profiles::{config_dir, write_file_atomic_private, xdg_config_root};
 
+/// User-selected visual theme mode persisted in `settings.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum ThemePreference {
+    /// Follow the active desktop theme / `GTK_THEME` / GSettings color scheme.
     #[default]
     System,
+    /// Force dark styling regardless of desktop theme.
     Dark,
+    /// Force light styling regardless of desktop theme.
     Light,
 }
 
 impl ThemePreference {
+    /// Maps a UI dropdown index (`0 = System`, `1 = Dark`, `2 = Light`) to [`ThemePreference`].
     pub fn from_index(idx: usize) -> Self {
         match idx {
             1 => Self::Dark,
@@ -26,6 +38,7 @@ impl ThemePreference {
         }
     }
 
+    /// Returns the UI dropdown index corresponding to this [`ThemePreference`].
     pub fn to_index(self) -> usize {
         match self {
             Self::System => 0,
@@ -38,42 +51,70 @@ impl ThemePreference {
 /// Concrete UI languages matching Creative Sound Blaster Command's localization packs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Lang {
+    /// English (`en`).
     En,
+    /// German (`de`).
     De,
+    /// Spanish (`es`).
     Es,
+    /// French (`fr`).
     Fr,
+    /// Italian (`it`).
     It,
+    /// Simplified Chinese (`zh-cn`).
     ZhCn,
+    /// Traditional Chinese (`zh-tw`).
     ZhTw,
+    /// Japanese (`ja`).
     Ja,
+    /// Korean (`ko`).
     Ko,
+    /// Polish (`pl`).
     Pl,
+    /// Russian (`ru`).
     Ru,
+    /// Dutch (`nl`).
     Nl,
+    /// Brazilian Portuguese (`pt-br`).
     PtBr,
 }
 
 /// Persisted language preference (`System` follows the OS locale dynamically).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum LangPreference {
+    /// Dynamically detect the system/session locale on startup.
     #[default]
     System,
+    /// Fixed English UI (`en`).
     En,
+    /// Fixed German UI (`de`).
     De,
+    /// Fixed Spanish UI (`es`).
     Es,
+    /// Fixed French UI (`fr`).
     Fr,
+    /// Fixed Italian UI (`it`).
     It,
+    /// Fixed Simplified Chinese UI (`zh-cn`).
     ZhCn,
+    /// Fixed Traditional Chinese UI (`zh-tw`).
     ZhTw,
+    /// Fixed Japanese UI (`ja`).
     Ja,
+    /// Fixed Korean UI (`ko`).
     Ko,
+    /// Fixed Polish UI (`pl`).
     Pl,
+    /// Fixed Russian UI (`ru`).
     Ru,
+    /// Fixed Dutch UI (`nl`).
     Nl,
+    /// Fixed Brazilian Portuguese UI (`pt-br`).
     PtBr,
 }
 
 impl Lang {
+    /// Ordered list of all 13 concrete UI localizations shown in settings dropdowns.
     pub const ALL: [Self; 13] = [
         Self::En,
         Self::De,
@@ -109,26 +150,32 @@ impl Lang {
         }
     }
 
+    /// Returns the lowercase CLI / BCP-47-like code (for example `"en"`, `"zh-cn"`).
     pub const fn cli_code(self) -> &'static str {
         self.meta().0
     }
 
+    /// Returns the serde enum variant name used across JSON and FFI APIs.
     pub const fn serde_code(self) -> &'static str {
         self.meta().1
     }
 
+    /// Returns the localized autonym displayed in language selector dropdowns.
     pub const fn display_name(self) -> &'static str {
         self.meta().2
     }
 
+    /// Maps an index in [`Lang::ALL`] back to a [`Lang`], defaulting to [`Lang::En`].
     pub fn from_index(idx: usize) -> Self {
         Self::ALL.get(idx).copied().unwrap_or(Self::En)
     }
 
+    /// Returns the zero-based position of this language in [`Lang::ALL`].
     pub fn to_index(self) -> usize {
         Self::ALL.iter().position(|&l| l == self).unwrap_or(0)
     }
 
+    /// Parses a POSIX locale string or CLI language tag (stripping encoding/modifiers).
     pub fn parse(raw: &str) -> Option<Self> {
         let trimmed = raw
             .split(['.', '@'])
@@ -181,6 +228,7 @@ impl Default for Lang {
 }
 
 impl LangPreference {
+    /// Converts a concrete [`Lang`] into its corresponding fixed [`LangPreference`].
     pub const fn from_lang(lang: Lang) -> Self {
         match lang {
             Lang::En => Self::En,
@@ -199,6 +247,7 @@ impl LangPreference {
         }
     }
 
+    /// Extracts the fixed [`Lang`], or `None` when set to [`LangPreference::System`].
     pub const fn to_lang(self) -> Option<Lang> {
         match self {
             Self::System => None,
@@ -218,6 +267,7 @@ impl LangPreference {
         }
     }
 
+    /// Maps a UI dropdown index (`0 = System`, `1..=13 = Lang::ALL`) to [`LangPreference`].
     pub fn from_index(idx: usize) -> Self {
         if idx == 0 {
             Self::System
@@ -226,6 +276,7 @@ impl LangPreference {
         }
     }
 
+    /// Returns the UI dropdown index (`0 = System`, `1..=13`) for this [`LangPreference`].
     pub fn to_index(self) -> usize {
         match self.to_lang() {
             None => 0,
@@ -233,6 +284,7 @@ impl LangPreference {
         }
     }
 
+    /// Returns `"System"` or the concrete language's serde code.
     pub const fn serde_code(self) -> &'static str {
         match self.to_lang() {
             None => "System",
@@ -240,6 +292,7 @@ impl LangPreference {
         }
     }
 
+    /// Parses `"system"`, `"auto"`, or any language code accepted by [`Lang::parse`].
     pub fn parse(raw: &str) -> Option<Self> {
         let norm = raw.trim().to_ascii_lowercase();
         if norm == "system" || norm == "auto" {
@@ -248,23 +301,29 @@ impl LangPreference {
         Lang::parse(raw).map(Self::from_lang)
     }
 
+    /// Resolves this preference into a concrete [`Lang`], auto-detecting on `System`.
     pub fn resolve(self) -> Lang {
         self.to_lang().unwrap_or_else(detect_system_lang)
     }
 }
 
+/// Top-level user preferences serialized to `settings.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct AppSettings {
+    /// Active theme preference (`System`, `Dark`, or `Light`).
     #[serde(default)]
     pub theme: ThemePreference,
+    /// Active language preference (`System` or an explicit [`LangPreference`] variant).
     #[serde(default)]
     pub lang: LangPreference,
 }
 
+/// Returns the path to `settings.json` inside [`config_dir`], if available.
 pub fn settings_path() -> Option<PathBuf> {
     config_dir().map(|d| d.join("settings.json"))
 }
 
+/// Loads [`AppSettings`] from disk, falling back to defaults if missing or invalid JSON.
 pub fn load_settings() -> AppSettings {
     let Some(path) = settings_path() else {
         return AppSettings::default();
@@ -275,6 +334,7 @@ pub fn load_settings() -> AppSettings {
         .unwrap_or_default()
 }
 
+/// Persists [`AppSettings`] atomically with `0600` Unix permissions when a config dir exists.
 pub fn save_settings(settings: &AppSettings) {
     let Some(path) = settings_path() else {
         return;
@@ -284,6 +344,7 @@ pub fn save_settings(settings: &AppSettings) {
     }
 }
 
+/// Parses a colon-separated locale list (as used by `LANGUAGE`) while skipping `C`/`POSIX`.
 fn parse_locale_candidates(raw: &str) -> Option<Lang> {
     for part in raw.split(':') {
         let item = part
@@ -300,6 +361,7 @@ fn parse_locale_candidates(raw: &str) -> Option<Lang> {
     None
 }
 
+/// Searches INI/shell-style `key=value` lines in `path` in `keys` priority order.
 fn read_locale_file(path: &PathBuf, keys: &[&str]) -> Option<Lang> {
     let content = fs::read_to_string(path).ok()?;
     for key in keys {
@@ -320,6 +382,11 @@ fn read_locale_file(path: &PathBuf, keys: &[&str]) -> Option<Lang> {
     None
 }
 
+/// Detects the active OS/session UI language, falling back to [`Lang::En`].
+///
+/// Checks `LC_ALL`/`LC_MESSAGES`/`LANGUAGE`/`LANG`, then KDE/XDG user locale
+/// files (`plasma-localerc`, `user-dirs.locale`), and finally `/etc/locale.conf`
+/// or `/etc/default/locale`.
 pub fn detect_system_lang() -> Lang {
     // 1. Standard POSIX / GNU gettext environment variables (LANGUAGE supports colon lists)
     for var in ["LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"] {
@@ -364,6 +431,10 @@ pub fn resolve_is_dark(pref: ThemePreference) -> bool {
     }
 }
 
+/// Detects whether the current desktop session prefers a dark color scheme.
+///
+/// Checks `GTK_THEME`, GSettings (`org.gnome.desktop.interface` `color-scheme`
+/// and `gtk-theme`), and GTK default dark-theme preference, defaulting to `true`.
 pub fn detect_system_dark() -> bool {
     if let Ok(env_theme) = std::env::var("GTK_THEME") {
         let low = env_theme.to_ascii_lowercase();

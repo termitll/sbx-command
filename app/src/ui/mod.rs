@@ -1,8 +1,22 @@
+//! GTK4 desktop frontend for Sound Blaster Command (`sbx-command`).
+//!
+//! Coordinates the header bar (theme/language selectors, live/demo card badge),
+//! left sidebar navigation `Stack`, persistent output/Direct Mode/Master footer,
+//! and the six functional tab modules under [`crate::ui`].
+
+/// Interactive Cairo frequency-response curve canvas for the Equalizer view.
 pub mod eq_curve;
+/// About application metadata card and sandboxed diagnostic log collector tab.
+pub mod tab_about;
+/// Hardware 10-band graphic equalizer, presets, and preamp control tab.
 pub mod tab_eq;
+/// Multi-channel analog mixer, diagnostics panel, and raw kcontrol inspector tab.
 pub mod tab_mixer;
+/// Output routing, DAC filter/headphone gain, AE-5 LED strip, speaker config & calibration tab.
 pub mod tab_playback;
+/// Capture gain, input source, mic boost, and CrystalVoice DSP tab.
 pub mod tab_recording;
+/// SBX Acoustic Engine profile manager and FX sliders tab.
 pub mod tab_sbx;
 
 use std::cell::RefCell;
@@ -11,7 +25,7 @@ use std::rc::Rc;
 use gtk4::prelude::*;
 use gtk4::{
     Application, ApplicationWindow, Box as GtkBox, Button, CssProvider, DropDown, HeaderBar,
-    Image, Label, Orientation, Scale, Stack, StringList, Switch, ToggleButton, gdk,
+    Image, Label, Orientation, Scale, Stack, StringList, Switch, ToggleButton, gdk, glib,
 };
 
 use crate::alsa_backend::{AudioBackend, ControlOp, RawControlInfo, create_backend_with_demo_model};
@@ -21,12 +35,14 @@ use crate::settings::{
     AppSettings, Lang, LangPreference, ThemePreference, load_settings, resolve_is_dark,
     save_settings,
 };
+use crate::ui::tab_about::build_about_tab;
 use crate::ui::tab_eq::build_eq_tab;
 use crate::ui::tab_mixer::build_mixer_tab;
 use crate::ui::tab_playback::build_playback_tab;
 use crate::ui::tab_recording::build_recording_tab;
 use crate::ui::tab_sbx::build_sbx_tab;
 
+/// Embedded dark stylesheet matching Creative Sound Blaster Command aesthetics.
 const DARK_CSS: &str = r#"
 window {
     background-color: #0b0e14;
@@ -208,8 +224,17 @@ scale highlight {
 switch:checked {
     background-color: #e62832;
 }
+.sbx-log-view {
+    background-color: #0e121c;
+    color: #dbe2f0;
+    border: 1px solid #242c3e;
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 11px;
+}
 "#;
 
+/// Embedded light stylesheet applied when resolved theme is `Light`.
 const LIGHT_CSS: &str = r#"
 window {
     background-color: #f2f5fa;
@@ -393,8 +418,18 @@ scale highlight {
 switch:checked {
     background-color: #d41c26;
 }
+.sbx-log-view {
+    background-color: #f6f8fc;
+    color: #182030;
+    border: 1px solid #d5dce9;
+    border-radius: 8px;
+    font-family: monospace;
+    font-size: 11px;
+}
 "#;
 
+/// Builds and presents the primary GTK4 application window, initializing the
+/// backend connection, header bar controls, navigation tabs, and global Master footer.
 pub fn build_and_present(
     app: &Application,
     preferred_card: Option<String>,
@@ -452,12 +487,26 @@ pub fn build_and_present(
     let controls_cluster = GtkBox::new(Orientation::Horizontal, 8);
     let theme_lbl = Label::new(None);
     theme_lbl.add_css_class("sbx-muted");
-    let theme_dd = DropDown::new(Some(StringList::new(&["System"])), gtk4::Expression::NONE);
+    let theme_dd = DropDown::new(
+        Some(StringList::new(&["System", "Dark", "Light"])),
+        gtk4::Expression::NONE,
+    );
     theme_dd.set_valign(gtk4::Align::Center);
+    let theme_cache: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(vec![
+        "System".to_string(),
+        "Dark".to_string(),
+        "Light".to_string(),
+    ]));
 
     let lang_lbl = Label::new(None);
     lang_lbl.add_css_class("sbx-muted");
-    let lang_dd = DropDown::new(Some(StringList::new(&["System"])), gtk4::Expression::NONE);
+    let mut init_lang_items: Vec<&str> = Vec::with_capacity(Lang::ALL.len() + 1);
+    init_lang_items.push("System");
+    init_lang_items.extend(Lang::ALL.iter().map(|l| l.display_name()));
+    let lang_dd = DropDown::new(
+        Some(StringList::new(&init_lang_items)),
+        gtk4::Expression::NONE,
+    );
     lang_dd.set_valign(gtk4::Align::Center);
 
     controls_cluster.append(&theme_lbl);
@@ -509,12 +558,15 @@ pub fn build_and_present(
         make_nav_btn("audio-input-microphone-symbolic", &stack, "recording", Some(&nav_sbx));
     let (nav_mix, nav_mix_lbl) =
         make_nav_btn("utilities-system-monitor-symbolic", &stack, "mixer", Some(&nav_sbx));
+    let (nav_about, nav_about_lbl) =
+        make_nav_btn("help-about-symbolic", &stack, "about", Some(&nav_sbx));
 
     sidebar.append(&nav_sbx);
     sidebar.append(&nav_eq);
     sidebar.append(&nav_pb);
     sidebar.append(&nav_rec);
     sidebar.append(&nav_mix);
+    sidebar.append(&nav_about);
 
     let spacer = GtkBox::new(Orientation::Vertical, 0);
     spacer.set_vexpand(true);
@@ -621,12 +673,19 @@ pub fn build_and_present(
         on_refresh_hw.clone(),
         syncing.clone(),
     );
+    let (about_page, about_refs) = build_about_tab(
+        &window,
+        state_ref.clone(),
+        refresh_raw.clone(),
+        lang_ref.clone(),
+    );
 
     stack.add_named(&sbx_page, Some("sbx"));
     stack.add_named(&eq_page, Some("eq"));
     stack.add_named(&pb_page, Some("playback"));
     stack.add_named(&rec_page, Some("recording"));
     stack.add_named(&mix_page, Some("mixer"));
+    stack.add_named(&about_page, Some("about"));
     nav_sbx.set_active(true);
 
     body.append(&sidebar);
@@ -724,6 +783,9 @@ pub fn build_and_present(
     footer.append(&refresh_btn);
     outer.append(&footer);
 
+    let theme_handler: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::new(RefCell::new(None));
+    let lang_handler: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::new(RefCell::new(None));
+
     let apply_lang_all: Rc<dyn Fn(Lang)> = {
         let window = window.clone();
         let hdr_title = hdr_title.clone();
@@ -731,14 +793,18 @@ pub fn build_and_present(
         let status_lbl = status_lbl.clone();
         let theme_lbl = theme_lbl.clone();
         let theme_dd = theme_dd.clone();
+        let theme_cache = theme_cache.clone();
+        let theme_handler = theme_handler.clone();
         let lang_lbl = lang_lbl.clone();
         let lang_dd = lang_dd.clone();
+        let lang_handler = lang_handler.clone();
         let lang_pref_ref = lang_pref_ref.clone();
         let nav_sbx_lbl = nav_sbx_lbl.clone();
         let nav_eq_lbl = nav_eq_lbl.clone();
         let nav_pb_lbl = nav_pb_lbl.clone();
         let nav_rec_lbl = nav_rec_lbl.clone();
         let nav_mix_lbl = nav_mix_lbl.clone();
+        let nav_about_lbl = nav_about_lbl.clone();
         let spk_btn = spk_btn.clone();
         let hp_btn = hp_btn.clone();
         let direct_lbl = direct_lbl.clone();
@@ -751,6 +817,7 @@ pub fn build_and_present(
         let pb_refs = pb_refs.clone();
         let rec_refs = rec_refs.clone();
         let mix_refs = mix_refs.clone();
+        let about_refs = about_refs.clone();
         let window_c = window.clone();
         Rc::new(move |lang: Lang| {
             let t = text(lang);
@@ -762,25 +829,34 @@ pub fn build_and_present(
             theme_lbl.set_text(t.theme_label);
             lang_lbl.set_text(t.lang_label);
 
-            let theme_idx = settings_ref.borrow().theme.to_index() as u32;
-            theme_dd.set_model(Some(&StringList::new(&[
-                t.theme_system,
-                t.theme_dark,
-                t.theme_light,
-            ])));
-            theme_dd.set_selected(theme_idx);
+            let theme_idx = settings_ref.borrow().theme.to_index();
+            with_blocked_signal(&theme_dd, theme_handler.borrow().as_ref(), || {
+                sync_dropdown_options(
+                    &theme_dd,
+                    &theme_cache,
+                    &[t.theme_system, t.theme_dark, t.theme_light],
+                    theme_idx,
+                );
+            });
 
-            let mut lang_items: Vec<&str> = Vec::with_capacity(Lang::ALL.len() + 1);
-            lang_items.push(t.lang_system);
-            lang_items.extend(Lang::ALL.iter().map(|l| l.display_name()));
-            lang_dd.set_model(Some(&StringList::new(&lang_items)));
-            lang_dd.set_selected(lang_pref_ref.borrow().to_index() as u32);
+            // Never replace `lang_dd`'s ListModel inside/around its own `notify::selected` emission:
+            // mutating only item 0 (`System`) in place prevents GTK4 `GObjectNotifyQueue` re-entrancy freezes.
+            let lang_idx = lang_pref_ref.borrow().to_index() as u32;
+            with_blocked_signal(&lang_dd, lang_handler.borrow().as_ref(), || {
+                if let Some(model) = lang_dd.model().and_then(|m| m.downcast::<StringList>().ok()) {
+                    if model.string(0).as_deref() != Some(t.lang_system) {
+                        model.splice(0, 1, &[t.lang_system]);
+                    }
+                }
+                lang_dd.set_selected(lang_idx);
+            });
 
             nav_sbx_lbl.set_text(t.nav_sbx);
             nav_eq_lbl.set_text(t.nav_eq);
             nav_pb_lbl.set_text(t.nav_playback);
             nav_rec_lbl.set_text(t.nav_recording);
             nav_mix_lbl.set_text(t.nav_mixer);
+            nav_about_lbl.set_text(t.nav_about);
 
             spk_btn.set_label(t.footer_speakers);
             hp_btn.set_label(t.footer_headphones);
@@ -793,6 +869,7 @@ pub fn build_and_present(
             pb_refs.apply_lang(lang, &s);
             rec_refs.apply_lang(lang, &s);
             mix_refs.apply_lang(lang);
+            about_refs.apply_lang(lang);
         })
     };
 
@@ -898,7 +975,7 @@ pub fn build_and_present(
         let css_provider = css_provider.clone();
         let is_dark = is_dark.clone();
         let eq_refs = eq_refs.clone();
-        theme_dd.connect_selected_notify(move |dd| {
+        let tid = theme_dd.connect_selected_notify(move |dd| {
             if *syncing.borrow() {
                 return;
             }
@@ -911,9 +988,10 @@ pub fn build_and_present(
             apply_css_theme(&css_provider, pref, &is_dark);
             eq_refs.redraw_curve();
         });
+        *theme_handler.borrow_mut() = Some(tid);
     }
 
-    // Wire Language Switcher
+    // Wire Language Switcher (deferred onto main loop idle so popover/GObject notify unwinding completes cleanly)
     {
         let syncing = syncing.clone();
         let lang_pref_ref = lang_pref_ref.clone();
@@ -921,11 +999,12 @@ pub fn build_and_present(
         let settings_ref = settings_ref.clone();
         let apply_lang_all = apply_lang_all.clone();
         let sync_all = sync_all.clone();
-        lang_dd.connect_selected_notify(move |dd| {
+        let lid = lang_dd.connect_selected_notify(move |dd| {
             if *syncing.borrow() {
                 return;
             }
-            let pref = LangPreference::from_index(dd.selected() as usize);
+            let sel = dd.selected() as usize;
+            let pref = LangPreference::from_index(sel);
             let resolved = pref.resolve();
             *lang_pref_ref.borrow_mut() = pref;
             *lang_ref.borrow_mut() = resolved;
@@ -934,11 +1013,17 @@ pub fn build_and_present(
                 st.lang = pref;
                 save_settings(&st);
             }
-            *syncing.borrow_mut() = true;
-            apply_lang_all(resolved);
-            *syncing.borrow_mut() = false;
-            sync_all();
+            let syncing_c = syncing.clone();
+            let apply_c = apply_lang_all.clone();
+            let sync_c = sync_all.clone();
+            glib::idle_add_local_once(move || {
+                *syncing_c.borrow_mut() = true;
+                apply_c(resolved);
+                *syncing_c.borrow_mut() = false;
+                sync_c();
+            });
         });
+        *lang_handler.borrow_mut() = Some(lid);
     }
 
     // Initialize UI language + state
@@ -953,6 +1038,8 @@ pub fn build_and_present(
     window.present();
 }
 
+/// Resolves `pref` via system/desktop hints, syncs `gtk-application-prefer-dark-theme`,
+/// and reloads the active GTK CSS stylesheet (`DARK_CSS` or `LIGHT_CSS`).
 fn apply_css_theme(
     provider: &CssProvider,
     pref: ThemePreference,
@@ -970,6 +1057,7 @@ fn apply_css_theme(
     provider.load_from_string(if dark { DARK_CSS } else { LIGHT_CSS });
 }
 
+/// Builds a grouped sidebar navigation [`ToggleButton`] switched to `page_name` in `stack`.
 fn make_nav_btn(
     icon_name: &str,
     stack: &Stack,
@@ -1002,7 +1090,23 @@ fn make_nav_btn(
     (btn, lbl)
 }
 
-/// Updates a GTK DropDown model only when option labels actually changed, avoiding popup flicker during hardware sync.
+/// Invokes `f()` while temporarily blocking `handler` on `widget` to break signal loops.
+fn with_blocked_signal<W: IsA<glib::Object>>(
+    widget: &W,
+    handler: Option<&glib::SignalHandlerId>,
+    f: impl FnOnce(),
+) {
+    if let Some(id) = handler {
+        widget.block_signal(id);
+    }
+    f();
+    if let Some(id) = handler {
+        widget.unblock_signal(id);
+    }
+}
+
+/// Updates a GTK DropDown's StringList in place only when option labels actually changed,
+/// avoiding ListModel replacement and popup flicker during sync or language updates.
 pub(crate) fn sync_dropdown_options(
     dd: &DropDown,
     cache: &RefCell<Vec<String>>,
@@ -1014,7 +1118,11 @@ pub(crate) fn sync_dropdown_options(
         prev.len() != options.len() || prev.iter().zip(options.iter()).any(|(a, b)| a != *b)
     };
     if changed {
-        dd.set_model(Some(&StringList::new(options)));
+        if let Some(model) = dd.model().and_then(|m| m.downcast::<StringList>().ok()) {
+            model.splice(0, model.n_items(), options);
+        } else {
+            dd.set_model(Some(&StringList::new(options)));
+        }
         *cache.borrow_mut() = options.iter().map(|s| (*s).to_string()).collect();
     }
     if !options.is_empty() {

@@ -1,3 +1,8 @@
+//! Built-in and user-customized SBX Acoustic Engine + Equalizer profile storage.
+//!
+//! Custom profiles are sanitized and stored atomically with private (`0600`)
+//! permissions in `$XDG_CONFIG_HOME/sbx-command/profiles.json`.
+
 use std::fs::{self, OpenOptions};
 #[cfg(unix)]
 use std::os::unix::fs::OpenOptionsExt;
@@ -169,10 +174,12 @@ pub(crate) fn xdg_config_root() -> Option<PathBuf> {
     valid_abs_env_dir("HOME").map(|home| home.join(".config"))
 }
 
+/// Returns the application configuration directory (`<xdg_config_root>/sbx-command`).
 pub fn config_dir() -> Option<PathBuf> {
     xdg_config_root().map(|root| root.join("sbx-command"))
 }
 
+/// Returns the filesystem path to the user custom presets file (`profiles.json`).
 pub fn profiles_path() -> Option<PathBuf> {
     config_dir().map(|dir| dir.join("profiles.json"))
 }
@@ -219,6 +226,7 @@ pub(crate) fn write_file_atomic_private(path: &Path, data: &[u8]) -> Result<(), 
     Ok(())
 }
 
+/// Trims/bounds-checks every numeric field of a deserialized [`SbxProfile`].
 fn sanitize_profile(mut p: SbxProfile) -> SbxProfile {
     p.name = p.name.trim().chars().take(128).collect();
     p.surround_level = p.surround_level.clamp(0, 100);
@@ -235,6 +243,10 @@ fn sanitize_profile(mut p: SbxProfile) -> SbxProfile {
     p
 }
 
+/// Loads all built-in SBX profiles and merges sanitized custom entries from `profiles.json`.
+///
+/// If a user profile has the same name as a built-in profile, the user override
+/// replaces the built-in entry in-place; otherwise it is appended.
 pub fn load_all_profiles() -> Vec<SbxProfile> {
     let mut profiles = builtin_profiles();
     let Some(path) = profiles_path() else {
@@ -258,6 +270,11 @@ pub fn load_all_profiles() -> Vec<SbxProfile> {
     profiles
 }
 
+/// Validates, sanitizes, and saves (or updates by name) a custom profile in `profiles.json`.
+///
+/// # Errors
+/// Returns an error if the trimmed profile name is empty, if neither `HOME` nor
+/// `XDG_CONFIG_HOME` is an absolute path, or if JSON serialization / atomic write fails.
 pub fn save_custom_profile(profile: &SbxProfile) -> Result<(), String> {
     let clean = sanitize_profile(profile.clone());
     if clean.name.is_empty() {

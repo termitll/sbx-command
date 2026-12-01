@@ -1,3 +1,5 @@
+//! GTK4 Analog Mixer, System Diagnostics, and Raw ALSA Control Inspector tab.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -10,6 +12,7 @@ use crate::i18n::text;
 use crate::model::{Ae7State, DriverFamily};
 use crate::settings::Lang;
 
+/// Widget references returned by [`build_mixer_tab`] for syncing and localization.
 #[derive(Clone)]
 pub struct MixerTabRefs {
     hdr: Label,
@@ -41,6 +44,7 @@ pub struct MixerTabRefs {
     raw_box: GtkBox,
 }
 
+/// Constructs the analog channel mixer, diagnostics check list, and raw ALSA inspector tab.
 pub fn build_mixer_tab(
     dispatch: Rc<dyn Fn(ControlOp)>,
     refresh_raw: Rc<dyn Fn() -> Vec<RawControlInfo>>,
@@ -191,6 +195,7 @@ pub fn build_mixer_tab(
 }
 
 impl MixerTabRefs {
+    /// Applies localized mixer channel labels and diagnostics/inspector headings.
     pub fn apply_lang(&self, lang: Lang) {
         let t = text(lang);
         self.hdr.set_text(t.mix_title);
@@ -206,6 +211,7 @@ impl MixerTabRefs {
         self.raw_btn.set_label(t.raw_reload);
     }
 
+    /// Syncs mixer channel sliders, visibility gates, diagnostics badges, and raw kcontrols.
     pub fn sync(&self, s: &Ae7State, raw: &[RawControlInfo], lang: Lang) {
         self.r_side.set_visible(s.caps.has_side_channel);
         self.r_wuh
@@ -278,6 +284,7 @@ impl MixerTabRefs {
     }
 }
 
+/// Rebuilds the scrollable list of raw ALSA control rows inside `raw_box`.
 fn populate_raw_controls(raw_box: &GtkBox, items: &[RawControlInfo]) {
     while let Some(c) = raw_box.first_child() {
         raw_box.remove(&c);
@@ -300,6 +307,7 @@ fn populate_raw_controls(raw_box: &GtkBox, items: &[RawControlInfo]) {
     }
 }
 
+/// Creates a horizontal mixer row with a localized label, volume slider, readout, and mute switch.
 fn make_channel_row<FM, FV>(
     dispatch: &Rc<dyn Fn(ControlOp)>,
     syncing: &Rc<RefCell<bool>>,

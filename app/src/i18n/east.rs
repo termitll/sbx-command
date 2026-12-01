@@ -1,5 +1,9 @@
+//! Eastern European and East Asian localization string tables (`Ru`, `Pl`, `Ja`,
+//! `Ko`, `ZhCn`, `ZhTw`). Each `Text` constant is indexed by [`crate::i18n::text`].
+
 use super::Text;
 
+/// Russian (`ru`) UI string catalog.
 pub const RU: Text = Text {
     app_title: "Sound Blaster Command",
     app_subtitle: "Панель управления для Linux",
@@ -26,6 +30,7 @@ pub const RU: Text = Text {
     nav_playback: "Воспроизведение",
     nav_recording: "Запись",
     nav_mixer: "Микшер и диагностика",
+    nav_about: "Об приложении",
 
     footer_speakers: "Динамики",
     footer_headphones: "Наушники",
@@ -64,6 +69,7 @@ pub const RU: Text = Text {
     eq_preamp: "Преамп",
     eq_preamp_ok: "Аппаратный EQ Preamp активен (загружено расширение patch_ca0132).",
     eq_preamp_missing: "EQ Preamp требует sudo sbx-install-dkms (штатный ca0132 даёт только Band 0..9).",
+    eq_bands_missing: "Штатное ядро Linux <= 6.16 скрывает полосы EQ Band 0..9 для CA0132. Переключатель EQ и пресеты работают; для всех 10 ползунков запустите 'sudo sbx-install-dkms' (или Linux >= 6.17).",
     eq_no_hw_banner: "Аппаратный 10-полосный EQ встроен только в карты CA0132. На Audigy Fx V2 / Pro используйте программный EQ в EasyEffects.",
     eq_presets: ["Ровный (Flat)", "Акустика", "Классика", "Кантри", "Танцевальная", "Джаз", "Нью-эйдж", "Поп", "Рок", "Вокал"],
 
@@ -165,6 +171,23 @@ pub const RU: Text = Text {
     diag_ext_title: "Расширения драйвера ядра (patch_ca0132)",
     diag_ext_ok: "Расширенные контролы CA0132 активны (EQ Preamp, Direct Mode, NR Level, Sub Gain, калибровка АС).",
     diag_ext_stock: "Используется штатный ca0132. Запустите 'sudo sbx-install-dkms', чтобы открыть расширенные контролы.",
+
+    about_title: "Об приложении",
+    about_desc: "Неофициальная нативная панель управления Sound Blaster для Linux (CA0132, Realtek HDA и USB Audio Class).",
+    about_version: "Версия",
+    about_frontend: "Интерфейс",
+    about_license: "Лицензия",
+    about_repo: "Репозиторий GitHub",
+    logs_title: "Сборщик логов и диагностики",
+    logs_desc: "Собирает сведения о ядре, ALSA-контролах, прошивках, PCIe/USB и PipeWire (путь HOME скрывается для безопасной отправки).",
+    logs_collect_btn: "Собрать логи",
+    logs_save_btn: "Сохранить в файл...",
+    logs_copy_btn: "Копировать",
+    logs_status_empty: "Нажмите «Собрать логи» для формирования отчёта диагностики.",
+    logs_status_collecting: "Сбор данных оборудования, ALSA и журнала ядра...",
+    logs_status_ready: "Отчёт диагностики успешно собран.",
+    logs_status_copied: "Отчёт скопирован в буфер обмена.",
+    logs_status_saved: "Отчёт сохранён в файл.",
 };
 
 pub const PL: Text = Text {
@@ -193,6 +216,7 @@ pub const PL: Text = Text {
     nav_playback: "Odtwarzanie",
     nav_recording: "Nagrywanie",
     nav_mixer: "Mikser i diagnostyka",
+    nav_about: "O aplikacji",
 
     footer_speakers: "Głośniki",
     footer_headphones: "Słuchawki",
@@ -231,6 +255,7 @@ pub const PL: Text = Text {
     eq_preamp: "Preamp",
     eq_preamp_ok: "Sprzętowy Preamp EQ aktywny.",
     eq_preamp_missing: "Preamp wymaga sudo sbx-install-dkms.",
+    eq_bands_missing: "Standardowy Linux <= 6.16 ukrywa pasma EQ 0..9 karty CA0132. Przełącznik i presety działają; uruchom 'sudo sbx-install-dkms' (lub Linux >= 6.17), aby odblokować 10 pasm.",
     eq_no_hw_banner: "Sprzętowy korektor 10-pasmowy jest dostępny tylko na kartach CA0132. Użyj EasyEffects dla Audigy Fx V2 / Pro.",
     eq_presets: ["Płaski", "Akustyczny", "Klasyczny", "Country", "Dance", "Jazz", "New Age", "Pop", "Rock", "Wokal"],
 
@@ -332,6 +357,23 @@ pub const PL: Text = Text {
     diag_ext_title: "Rozszerzenia jądra (patch_ca0132)",
     diag_ext_ok: "Rozszerzone kontrolki CA0132 aktywne.",
     diag_ext_stock: "Standardowy sterownik aktywny. Uruchom 'sudo sbx-install-dkms'.",
+
+    about_title: "O aplikacji",
+    about_desc: "Nieoficjalny natywny panel sterowania Linux dla kart Creative Sound Blaster (CA0132, Realtek HDA i USB Audio).",
+    about_version: "Wersja",
+    about_frontend: "Interfejs",
+    about_license: "Licencja",
+    about_repo: "Repozytorium GitHub",
+    logs_title: "Zbieracz logów diagnostycznych",
+    logs_desc: "Zbiera dane jądra, kontrolek ALSA, firmware, PCIe/USB oraz PipeWire (maskuje ścieżkę HOME).",
+    logs_collect_btn: "Zbierz logi",
+    logs_save_btn: "Zapisz do pliku...",
+    logs_copy_btn: "Kopiuj",
+    logs_status_empty: "Kliknij 'Zbierz logi', aby wygenerować raport diagnostyczny.",
+    logs_status_collecting: "Zbieranie logów sprzętu i ALSA...",
+    logs_status_ready: "Raport diagnostyczny gotowy.",
+    logs_status_copied: "Raport skopiowano do schowka.",
+    logs_status_saved: "Raport zapisano do pliku.",
 };
 
 pub const JA: Text = Text {
@@ -360,6 +402,7 @@ pub const JA: Text = Text {
     nav_playback: "再生",
     nav_recording: "録音",
     nav_mixer: "ミキサーと診断",
+    nav_about: "アプリについて",
 
     footer_speakers: "スピーカー",
     footer_headphones: "ヘッドホン",
@@ -398,6 +441,7 @@ pub const JA: Text = Text {
     eq_preamp: "プリアンプ",
     eq_preamp_ok: "ハードウェア EQ プリアンプ有効 (patch_ca0132 読み込み済み)。",
     eq_preamp_missing: "EQ プリアンプには sudo sbx-install-dkms が必要です。",
+    eq_bands_missing: "標準 Linux <= 6.16 では CA0132 の EQ Band 0..9 が無効化されています。オン/オフとプリセットは動作します。10バンドを使うには 'sudo sbx-install-dkms' または Linux >= 6.17 をご利用ください。",
     eq_no_hw_banner: "ハードウェア 10バンド EQ は CA0132 カード専用です。Audigy Fx V2 / Pro では EasyEffects をご使用ください。",
     eq_presets: ["フラット", "アコースティック", "クラシック", "カントリー", "ダンス", "ジャズ", "ニューエイジ", "ポップ", "ロック", "ボーカル"],
 
@@ -499,6 +543,23 @@ pub const JA: Text = Text {
     diag_ext_title: "カーネル拡張 (patch_ca0132)",
     diag_ext_ok: "拡張 CA0132 コントロールが有効です。",
     diag_ext_stock: "標準ドライバーが動作中です。'sudo sbx-install-dkms' で拡張機能を有効化できます。",
+
+    about_title: "アプリについて",
+    about_desc: "Creative Sound Blaster (CA0132 / Realtek HDA / USB Audio) 向け非公式ネイティブ Linux コントロールセンター。",
+    about_version: "バージョン",
+    about_frontend: "インターフェース",
+    about_license: "ライセンス",
+    about_repo: "GitHub リポジトリ",
+    logs_title: "診断ログ収集ツール",
+    logs_desc: "カーネル、ALSA コントロール、ファームウェア、PCIe/USB、PipeWire の状態を収集します (HOME パスはマスクされます)。",
+    logs_collect_btn: "ログを収集",
+    logs_save_btn: "ファイルに保存...",
+    logs_copy_btn: "コピー",
+    logs_status_empty: "「ログを収集」をクリックして診断レポートを作成してください。",
+    logs_status_collecting: "ハードウェア・ALSA・カーネルログを収集中...",
+    logs_status_ready: "診断レポートの準備ができました。",
+    logs_status_copied: "クリップボードにコピーしました。",
+    logs_status_saved: "ファイルに保存しました。",
 };
 
 pub const KO: Text = Text {
@@ -527,6 +588,7 @@ pub const KO: Text = Text {
     nav_playback: "재생",
     nav_recording: "녹음",
     nav_mixer: "믹서 및 진단",
+    nav_about: "정보",
 
     footer_speakers: "스피커",
     footer_headphones: "헤드폰",
@@ -565,6 +627,7 @@ pub const KO: Text = Text {
     eq_preamp: "프리앰프",
     eq_preamp_ok: "하드웨어 EQ 프리앰프 활성 (patch_ca0132 로드됨).",
     eq_preamp_missing: "EQ 프리앰프는 sudo sbx-install-dkms가 필요합니다.",
+    eq_bands_missing: "기본 Linux <= 6.16 커널은 CA0132 EQ Band 0..9를 숨깁니다. 전원/프리셋은 동작하며 10밴드 슬라이더는 'sudo sbx-install-dkms'(또는 Linux >= 6.17)가 필요합니다.",
     eq_no_hw_banner: "하드웨어 10밴드 EQ는 CA0132 카드 전용입니다. Audigy Fx V2 / Pro에서는 EasyEffects를 사용하세요.",
     eq_presets: ["플랫", "어쿠스틱", "클래식", "컨트리", "댄스", "재즈", "뉴에이지", "팝", "록", "보컬"],
 
@@ -666,6 +729,23 @@ pub const KO: Text = Text {
     diag_ext_title: "커널 드라이버 확장 (patch_ca0132)",
     diag_ext_ok: "확장 CA0132 제어 활성화됨.",
     diag_ext_stock: "기본 ca0132 사용 중. 'sudo sbx-install-dkms'를 실행하여 확장하세요.",
+
+    about_title: "앱 정보",
+    about_desc: "Creative Sound Blaster 카드(CA0132, Realtek HDA, USB Audio)를 위한 비공식 네이티브 Linux 제어 센터.",
+    about_version: "버전",
+    about_frontend: "인터페이스",
+    about_license: "라이선스",
+    about_repo: "GitHub 저장소",
+    logs_title: "진단 로그 수집기",
+    logs_desc: "커널, ALSA 컨트롤, 펌웨어, PCIe/USB 및 PipeWire 상태를 수집합니다(HOME 경로 마스킹).",
+    logs_collect_btn: "로그 수집",
+    logs_save_btn: "파일로 저장...",
+    logs_copy_btn: "복사",
+    logs_status_empty: "진단 보고서를 만들려면 '로그 수집'을 클릭하세요.",
+    logs_status_collecting: "하드웨어 및 ALSA 진단 로그 수집 중...",
+    logs_status_ready: "진단 보고서가 준비되었습니다.",
+    logs_status_copied: "보고서가 클립보드에 복사되었습니다.",
+    logs_status_saved: "보고서가 파일에 저장되었습니다.",
 };
 
 pub const ZH_CN: Text = Text {
@@ -694,6 +774,7 @@ pub const ZH_CN: Text = Text {
     nav_playback: "播放",
     nav_recording: "录制",
     nav_mixer: "混音器与诊断",
+    nav_about: "关于",
 
     footer_speakers: "扬声器",
     footer_headphones: "耳机",
@@ -732,6 +813,7 @@ pub const ZH_CN: Text = Text {
     eq_preamp: "前置放大",
     eq_preamp_ok: "硬件 EQ 前置放大已启用 (patch_ca0132)。",
     eq_preamp_missing: "EQ 前置放大需要 sudo sbx-install-dkms。",
+    eq_bands_missing: "标准 Linux <= 6.16 隐藏了 CA0132 的 EQ Band 0..9 控制。开关和预设可用；如需 10 段滑块请运行 'sudo sbx-install-dkms'（或使用 Linux >= 6.17）。",
     eq_no_hw_banner: "仅 CA0132 声卡支持硬件 10 段均衡器。Audigy Fx V2 / Pro 请使用 EasyEffects。",
     eq_presets: ["平直", "原声", "古典", "乡村", "舞曲", "爵士", "新世纪", "流行", "摇滚", "人声"],
 
@@ -833,6 +915,23 @@ pub const ZH_CN: Text = Text {
     diag_ext_title: "内核驱动扩展 (patch_ca0132)",
     diag_ext_ok: "扩展 CA0132 控制项已激活。",
     diag_ext_stock: "当前为标准 ca0132，可运行 'sudo sbx-install-dkms' 解锁全部控制。",
+
+    about_title: "关于应用",
+    about_desc: "适用于 Creative Sound Blaster 声卡（CA0132、Realtek HDA 与 USB Audio）的非官方原生 Linux 控制中心。",
+    about_version: "版本",
+    about_frontend: "界面",
+    about_license: "许可证",
+    about_repo: "GitHub 仓库",
+    logs_title: "诊断日志收集器",
+    logs_desc: "收集内核、ALSA 控件、固件、PCIe/USB 及 PipeWire 状态（自动隐藏 HOME 路径）。",
+    logs_collect_btn: "收集日志",
+    logs_save_btn: "保存到文件...",
+    logs_copy_btn: "复制",
+    logs_status_empty: "点击“收集日志”生成完整诊断报告。",
+    logs_status_collecting: "正在收集硬件、ALSA 与内核日志...",
+    logs_status_ready: "诊断报告已就绪。",
+    logs_status_copied: "已复制到剪贴板。",
+    logs_status_saved: "日志报告已保存。",
 };
 
 pub const ZH_TW: Text = Text {
@@ -861,6 +960,7 @@ pub const ZH_TW: Text = Text {
     nav_playback: "播放",
     nav_recording: "錄音",
     nav_mixer: "混音器與診斷",
+    nav_about: "關於",
 
     footer_speakers: "喇叭",
     footer_headphones: "耳機",
@@ -899,6 +999,7 @@ pub const ZH_TW: Text = Text {
     eq_preamp: "前級增益",
     eq_preamp_ok: "硬體 EQ 前級增益已啟用 (patch_ca0132)。",
     eq_preamp_missing: "EQ 前級增益需要 sudo sbx-install-dkms。",
+    eq_bands_missing: "標準 Linux <= 6.16 隱藏了 CA0132 的 EQ Band 0..9。開關與預設可用；若要解鎖 10 段滑桿請執行 'sudo sbx-install-dkms'（或使用 Linux >= 6.17）。",
     eq_no_hw_banner: "僅 CA0132 音效卡支援硬體 10 段等化器。Audigy Fx V2 / Pro 請改用 EasyEffects。",
     eq_presets: ["平坦", "原聲", "古典", "鄉村", "舞曲", "爵士", "新世紀", "流行", "搖滾", "人聲"],
 
@@ -1000,4 +1101,21 @@ pub const ZH_TW: Text = Text {
     diag_ext_title: "核心驅動擴充 (patch_ca0132)",
     diag_ext_ok: "擴充 CA0132 控制項已啟用。",
     diag_ext_stock: "目前使用標準 ca0132，可執行 'sudo sbx-install-dkms' 啟用完整功能。",
+
+    about_title: "關於應用程式",
+    about_desc: "適用於 Creative Sound Blaster 音效卡（CA0132、Realtek HDA 與 USB Audio）的非官方原生 Linux 控制中心。",
+    about_version: "版本",
+    about_frontend: "介面",
+    about_license: "授權條款",
+    about_repo: "GitHub 儲存庫",
+    logs_title: "診斷日誌收集器",
+    logs_desc: "收集核心、ALSA 控制項、韌體、PCIe/USB 與 PipeWire 狀態（會遮蔽 HOME 路徑）。",
+    logs_collect_btn: "收集日誌",
+    logs_save_btn: "儲存至檔案...",
+    logs_copy_btn: "複製",
+    logs_status_empty: "點擊「收集日誌」以建立診斷報告。",
+    logs_status_collecting: "正在收集硬體、ALSA 與核心日誌...",
+    logs_status_ready: "診斷報告已完成並準備就緒。",
+    logs_status_copied: "已複製到剪貼簿。",
+    logs_status_saved: "日誌報告已儲存。",
 };

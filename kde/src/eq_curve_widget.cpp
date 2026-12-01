@@ -1,3 +1,8 @@
+/**
+ * @file eq_curve_widget.cpp
+ * @brief QPainter implementation for `EqCurveWidget`.
+ */
+
 #include "eq_curve_widget.hpp"
 
 #include <QColor>

@@ -1,3 +1,8 @@
+/**
+ * @file core_bridge.cpp
+ * @brief Implementation of the Qt 6 JSON/FFI wrapper (`CoreBridge`).
+ */
+
 #include "core_bridge.hpp"
 
 #include <QByteArray>
@@ -78,6 +83,13 @@ OpOutcome CoreBridge::applyOp(const QString& opName, const QJsonValue& value) {
     return parseOutcome(takeCString(sbx_core_apply_op_json(handle_, json.constData())));
 }
 
+OpOutcome CoreBridge::applyUnitOp(const QString& opName) {
+    // Serde deserializes unit ControlOp variants from a plain JSON string literal.
+    const QByteArray wrapped = QJsonDocument(QJsonArray{opName}).toJson(QJsonDocument::Compact);
+    const QByteArray json = wrapped.mid(1, wrapped.size() - 2);
+    return parseOutcome(takeCString(sbx_core_apply_op_json(handle_, json.constData())));
+}
+
 OpOutcome CoreBridge::applyOpPair(const QString& opName, int index, qint64 value) {
     QJsonArray arr;
     arr.append(index);
@@ -101,6 +113,24 @@ OpOutcome CoreBridge::applyProfile(const QJsonObject& profile) {
 OpOutcome CoreBridge::saveProfile(const QString& name) const {
     QByteArray nameUtf8 = name.toUtf8();
     return parseOutcome(takeCString(sbx_core_save_profile_json(handle_, nameUtf8.constData())));
+}
+
+QJsonObject CoreBridge::collectLogs(const QString& lang, const QString& frontend) const {
+    QByteArray langUtf8 = lang.toUtf8();
+    QByteArray feUtf8 = frontend.toUtf8();
+    return parseObject(takeCString(
+        sbx_core_collect_logs_json(handle_, langUtf8.constData(), feUtf8.constData())));
+}
+
+OpOutcome CoreBridge::saveLogFile(const QString& path, const QString& content) {
+    QByteArray pathUtf8 = path.toUtf8();
+    QByteArray contentUtf8 = content.toUtf8();
+    return parseOutcome(takeCString(
+        sbx_core_save_log_file_json(pathUtf8.constData(), contentUtf8.constData())));
+}
+
+QJsonObject CoreBridge::appInfo() {
+    return parseObject(takeCString(sbx_core_app_info_json()));
 }
 
 QJsonObject CoreBridge::loadSettings() {

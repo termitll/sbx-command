@@ -1,3 +1,5 @@
+//! GTK4 SBX Acoustic Engine profile manager and DSP effect controls tab.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -12,7 +14,9 @@ use crate::i18n::{localize_profile_name, text};
 use crate::model::{Ae7State, SbxProfile};
 use crate::profiles::{load_all_profiles, save_custom_profile};
 use crate::settings::Lang;
+use crate::ui::sync_dropdown_options;
 
+/// Widget references returned by [`build_sbx_tab`] for syncing and localization.
 #[derive(Clone)]
 pub struct SbxTabRefs {
     title: Label,
@@ -54,6 +58,7 @@ pub struct SbxTabRefs {
     smart_vol_scale: Scale,
     mode_lbl: Label,
     smart_vol_mode: DropDown,
+    smart_mode_cache: Rc<RefCell<Vec<String>>>,
 
     dialog_row: GtkBox,
     dialog_lbl: Label,
@@ -64,6 +69,7 @@ pub struct SbxTabRefs {
     apply_profile: Rc<dyn Fn(SbxProfile)>,
 }
 
+/// Constructs the SBX Acoustic Engine tab (OutFX switch, preset chips, save input, and FX cards).
 pub fn build_sbx_tab(
     dispatch: Rc<dyn Fn(ControlOp)>,
     apply_profile: Rc<dyn Fn(SbxProfile)>,
@@ -389,6 +395,7 @@ pub fn build_sbx_tab(
         smart_vol_scale,
         mode_lbl,
         smart_vol_mode,
+        smart_mode_cache: Rc::new(RefCell::new(vec!["Normal".to_string()])),
         dialog_row,
         dialog_lbl,
         dialog_desc,
@@ -400,6 +407,7 @@ pub fn build_sbx_tab(
 }
 
 impl SbxTabRefs {
+    /// Applies localized effect descriptions, Smart Volume mode items, and preset button labels.
     pub fn apply_lang(&self, lang: Lang, selected_mode: usize) {
         let t = text(lang);
         self.title.set_text(t.sbx_title);
@@ -424,14 +432,18 @@ impl SbxTabRefs {
         self.dialog_lbl.set_text(t.fx_dialog_plus);
         self.dialog_desc.set_text(t.fx_dialog_plus_desc);
 
-        self.smart_vol_mode
-            .set_model(Some(&StringList::new(&t.smart_vol_modes)));
-        self.smart_vol_mode.set_selected(selected_mode as u32);
+        sync_dropdown_options(
+            &self.smart_vol_mode,
+            &self.smart_mode_cache,
+            &t.smart_vol_modes,
+            selected_mode,
+        );
 
         let all = load_all_profiles();
         populate_profile_buttons(&self.profiles_flow, &all, &self.apply_profile, lang);
     }
 
+    /// Synchronizes all SBX toggles, sliders, X-Bass crossover readout, and hardware availability.
     pub fn sync(&self, s: &Ae7State) {
         let hw_sbx = s.caps.has_sbx_dsp;
         self.no_hw_banner.set_visible(!hw_sbx);
@@ -466,6 +478,7 @@ impl SbxTabRefs {
     }
 }
 
+/// Rebuilds the clickable flow box of built-in and saved custom profile chips for `lang`.
 fn populate_profile_buttons(
     container: &FlowBox,
     profiles: &[SbxProfile],
@@ -486,6 +499,8 @@ fn populate_profile_buttons(
     }
 }
 
+/// Reusable card builder displaying a title, muted subtitle, unit readout label,
+/// toggle [`Switch`], and value [`Scale`] slider (shared with the Recording tab).
 pub fn make_fx_slider_row<FT, FS>(
     min: f64,
     max: f64,

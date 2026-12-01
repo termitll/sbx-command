@@ -1,3 +1,5 @@
+//! GTK4 Playback, Output Routing, DAC Filter, AE-5 LED Strip, and Speaker Calibration tab.
+
 use std::cell::RefCell;
 use std::process::Command;
 use std::rc::Rc;
@@ -8,6 +10,7 @@ use gtk4::{
     StringList, Switch,
 };
 
+/// Preset RGB color triples rendered as one-click palette buttons on AE-5 / AE-5 Plus cards.
 const LED_PRESET_COLORS: [(u8, u8, u8); 6] = [
     (255, 30, 38),
     (0, 229, 255),
@@ -21,7 +24,9 @@ use crate::alsa_backend::ControlOp;
 use crate::i18n::text;
 use crate::model::{Ae7State, SPEAKER_CONFIGS};
 use crate::settings::Lang;
+use crate::ui::sync_dropdown_options;
 
+/// Widget references returned by [`build_playback_tab`] for syncing and localization.
 #[derive(Clone)]
 pub struct PlaybackTabRefs {
     hdr: Label,
@@ -31,10 +36,13 @@ pub struct PlaybackTabRefs {
     lbl_hp_gain: Label,
     lbl_dac_filter: Label,
     output_dd: DropDown,
+    output_cache: Rc<RefCell<Vec<String>>>,
     auto_detect_sw: Switch,
     direct_mode_sw: Switch,
     hp_gain_dd: DropDown,
+    hp_gain_cache: Rc<RefCell<Vec<String>>>,
     filter_dd: DropDown,
+    filter_cache: Rc<RefCell<Vec<String>>>,
     dac_hint: Label,
     test_btn: Button,
     test_status: Label,
@@ -79,6 +87,7 @@ pub struct PlaybackTabRefs {
     cal_hint: Label,
 }
 
+/// Constructs the Playback, DAC/HP gain, AE-5 RGB LED, speaker layout, and calibration tab.
 pub fn build_playback_tab(
     dispatch: Rc<dyn Fn(ControlOp)>,
     state_ref: Rc<RefCell<Ae7State>>,
@@ -418,10 +427,13 @@ pub fn build_playback_tab(
         lbl_hp_gain,
         lbl_dac_filter,
         output_dd,
+        output_cache: Rc::new(RefCell::new(vec!["Speakers".to_string()])),
         auto_detect_sw,
         direct_mode_sw,
         hp_gain_dd,
+        hp_gain_cache: Rc::new(RefCell::new(vec!["Normal".to_string()])),
         filter_dd,
+        filter_cache: Rc::new(RefCell::new(vec!["Fast".to_string()])),
         dac_hint,
         test_btn,
         test_status,
@@ -466,6 +478,7 @@ pub fn build_playback_tab(
 }
 
 impl PlaybackTabRefs {
+    /// Applies localized labels and refreshes output, headphone gain, and filter dropdown items.
     pub fn apply_lang(&self, lang: Lang, s: &Ae7State) {
         let t = text(lang);
         self.hdr.set_text(t.pb_title);
@@ -488,15 +501,24 @@ impl PlaybackTabRefs {
             btn.set_label(t.pb_led_presets[idx]);
         }
 
-        self.output_dd
-            .set_model(Some(&StringList::new(&t.output_targets)));
-        self.output_dd.set_selected(s.output_target as u32);
-        self.hp_gain_dd
-            .set_model(Some(&StringList::new(&t.hp_gains)));
-        self.hp_gain_dd.set_selected(s.headphone_gain as u32);
-        self.filter_dd
-            .set_model(Some(&StringList::new(&t.dac_filters)));
-        self.filter_dd.set_selected(s.sound_filter as u32);
+        sync_dropdown_options(
+            &self.output_dd,
+            &self.output_cache,
+            &t.output_targets,
+            s.output_target,
+        );
+        sync_dropdown_options(
+            &self.hp_gain_dd,
+            &self.hp_gain_cache,
+            &t.hp_gains,
+            s.headphone_gain,
+        );
+        sync_dropdown_options(
+            &self.filter_dd,
+            &self.filter_cache,
+            &t.dac_filters,
+            s.sound_filter,
+        );
 
         self.spk_hdr.set_text(t.pb_spk_title);
         self.lbl_spk_cfg.set_text(t.pb_spk_cfg);
@@ -520,6 +542,7 @@ impl PlaybackTabRefs {
         });
     }
 
+    /// Syncs all playback controls, LED RGB sliders, speaker calibration trims, and card capability gates.
     pub fn sync(&self, s: &Ae7State, lang: Lang) {
         let t = text(lang);
         self.output_dd.set_sensitive(s.caps.has_output_select);
@@ -596,6 +619,7 @@ impl PlaybackTabRefs {
     }
 }
 
+/// Attaches an expandable label on column 0 and `widget` on column 1 of `grid`.
 fn add_grid_row(grid: &Grid, row: i32, widget: &impl IsA<gtk4::Widget>) -> Label {
     let lbl = Label::new(None);
     lbl.set_halign(gtk4::Align::Start);
@@ -605,6 +629,7 @@ fn add_grid_row(grid: &Grid, row: i32, widget: &impl IsA<gtk4::Widget>) -> Label
     lbl
 }
 
+/// Creates a muted left-aligned column header label for the speaker calibration matrix.
 fn header_lbl() -> Label {
     let lbl = Label::new(None);
     lbl.set_halign(gtk4::Align::Start);
@@ -612,6 +637,7 @@ fn header_lbl() -> Label {
     lbl
 }
 
+/// Appends a `0..=255` horizontal channel slider (`"R"`, `"G"`, or `"B"`) into `parent`.
 fn make_led_rgb_scale(parent: &GtkBox, tag: &str) -> Scale {
     let row = GtkBox::new(Orientation::Horizontal, 10);
     let lbl = Label::new(Some(tag));
@@ -639,6 +665,7 @@ where
     });
 }
 
+/// Connects a GTK [`Switch`] state toggle while ignoring programmatic updates under `syncing`.
 fn wire_sw<F>(sw: &Switch, dispatch: &Rc<dyn Fn(ControlOp)>, syncing: &Rc<RefCell<bool>>, op: F)
 where
     F: Fn(bool) -> ControlOp + 'static,

@@ -1,3 +1,9 @@
+//! Read-only system health diagnostics for Sound Blaster hardware and Linux audio stack.
+//!
+//! Inspects `/proc/version`, DSP firmware blobs (`ctefx*.bin`), AE-9 DSP overlay,
+//! WirePlumber soft-mixer rules, `iommu=pt` kernel cmdline flag, and extended DKMS
+//! CA0132 mixer controls.
+
 use std::fs;
 use std::path::Path;
 
@@ -7,18 +13,27 @@ use crate::i18n;
 use crate::model::{Ae7State, CardModel, DriverFamily, master_percent};
 use crate::settings::Lang;
 
+/// Severity outcome of a single diagnostic check item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum CheckStatus {
+    /// Check passed with optimal configuration.
     Ok,
+    /// Suboptimal or missing optional configuration (sound may be quiet or unstable).
     Warning,
+    /// Critical missing requirement (for example, missing `ctefx` DSP firmware).
     Error,
+    /// Informational status notice (such as demo mode or stock kernel notification).
     Info,
 }
 
+/// Localized single-row diagnostic entry presented in the Mixer/Diagnostics view and logs.
 #[derive(Debug, Clone, Serialize)]
 pub struct DiagnosticItem {
+    /// Severity level badge (`Ok`, `Warning`, `Error`, or `Info`).
     pub status: CheckStatus,
+    /// Short localized check title.
     pub title: String,
+    /// Detailed finding or actionable remediation hint.
     pub detail: String,
 }
 
@@ -217,6 +232,7 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
         }
 
         let ext_ok = state.caps.has_eq_preamp
+            && state.caps.has_eq_bands
             && state.caps.has_direct_mode
             && state.caps.has_nr_level
             && state.caps.has_sub_gain;
@@ -238,6 +254,7 @@ pub fn collect_diagnostics(state: &Ae7State, lang: Lang) -> Vec<DiagnosticItem> 
     items
 }
 
+/// Resolves the per-user WirePlumber override config path (`$XDG_CONFIG_HOME/wireplumber/...`).
 fn home_wireplumber_rule() -> Option<std::path::PathBuf> {
     crate::profiles::xdg_config_root()
         .map(|base| base.join("wireplumber/wireplumber.conf.d/51-ae7.conf"))

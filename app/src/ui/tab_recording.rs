@@ -1,3 +1,5 @@
+//! GTK4 Recording, Input Routing, Mic Boost, and CrystalVoice DSP tab.
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -12,6 +14,7 @@ use crate::model::{Ae7State, DriverFamily, MIC_BOOST_STEPS, VOICEFX_PRESETS};
 use crate::settings::Lang;
 use crate::ui::tab_sbx::make_fx_slider_row;
 
+/// Widget references returned by [`build_recording_tab`] for syncing and localization.
 #[derive(Clone)]
 pub struct RecordingTabRefs {
     title: Label,
@@ -53,6 +56,7 @@ pub struct RecordingTabRefs {
     voicefx_dd: DropDown,
 }
 
+/// Constructs the microphone capture, boost, and CrystalVoice processing tab.
 pub fn build_recording_tab(
     dispatch: Rc<dyn Fn(ControlOp)>,
     syncing: Rc<RefCell<bool>>,
@@ -372,6 +376,7 @@ pub fn build_recording_tab(
 }
 
 impl RecordingTabRefs {
+    /// Updates capability warning banners and dynamically populates available capture inputs.
     fn sync_banner_and_inputs(&self, s: &Ae7State, lang: Lang) {
         let t = text(lang);
         // Surface an explicit explanation banner when AE-9 capture is safety-locked or CrystalVoice APOs are absent.
@@ -397,6 +402,7 @@ impl RecordingTabRefs {
             .set_sensitive(s.caps.has_capture && !items.is_empty());
     }
 
+    /// Applies localized CrystalVoice headings, capture labels, and input source options.
     pub fn apply_lang(&self, lang: Lang, s: &Ae7State) {
         let t = text(lang);
         self.title.set_text(t.rec_title);
@@ -423,6 +429,7 @@ impl RecordingTabRefs {
         self.morph_lbl.set_text(t.rec_voicefx);
     }
 
+    /// Syncs capture controls, CrystalVoice switches/sliders, VoiceFX selection, and AE-9 lock gates.
     pub fn sync(&self, s: &Ae7State, lang: Lang) {
         let t = text(lang);
         let cap_ok = s.caps.has_capture;

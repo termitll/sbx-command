@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# ==============================================================================
 # extract-ae9-overlay.sh
 # Extracts the 432-byte Sound Blaster AE-9 DSP output-connect overlay required by
 # the verzic/sb-ae9 Linux kernel patch (QUIRK_AE9 -> /lib/firmware/ae9-dsp-output-overlay.bin)
@@ -15,6 +16,14 @@ set -euo pipefail
 #   sbx-extract-ae9 --sys /path/to/CtxHda.sys
 #   sbx-extract-ae9 --windows /mnt/c
 #   sbx-extract-ae9 --exe AECMDMasterInstaller.exe --out /tmp/ae9-dsp-output-overlay.bin
+#
+# Exit codes:
+#   0  Overlay extracted and SHA-256 verified
+#   1  Missing input file / innoextract binary / sudo permission failure
+#   2  Unknown CLI option
+#   3  Candidate marker found, but SHA-256 digest mismatch
+#   4  Overlay marker not present in CtxHda.sys
+# ==============================================================================
 
 OUT="/lib/firmware/ae9-dsp-output-overlay.bin"
 EXE=""
@@ -59,10 +68,12 @@ if [[ "$(id -u)" -eq 0 && -n "${SUDO_USER:-}" ]]; then
   echo "    Run without sudo next time; sudo will be requested only to install $OUT." >&2
 fi
 
+# Prints highlighted progress status lines to stderr (keeps stdout clean if scripted).
 say() {
   echo ">>> $*" >&2
 }
 
+# Unpacks AECMDMasterInstaller_*.exe (two nested Inno Setup layers) and returns the CtxHda.sys path.
 from_exe() {
   local installer="$1"
   if ! command -v innoextract >/dev/null 2>&1; then
@@ -145,6 +156,7 @@ fi
 
 say "Source: $SYS ($(stat -c %s "$SYS") bytes)"
 
+# Scan candidate 432-byte slices anchored by magic DWORD 0x00800082 and verify exact SHA-256.
 python3 - "$SYS" "$WORK/overlay.bin" <<'PY'
 import hashlib
 import struct

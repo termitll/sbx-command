@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# ==============================================================================
+# build-arch.sh
 # Builds an Arch Linux .pkg.tar.zst package from the current repository tree using makepkg.
+#
 # Flags:
-#   --gtk (default): builds sbx-command (GTK4)
-#   --kde:           builds sbx-command-kde (Qt 6 / KDE Plasma 6)
-# Optional env:
+#   --gtk (default)              Builds `sbx-command` (GTK4 frontend)
+#   --kde                        Builds `sbx-command-kde` (Qt 6 / KDE Plasma 6 frontend)
+#
+# Environment variables:
+#   PKG_VARIANT=gtk|kde          Alternate way to select package variant
 #   VENDOR_DIR=/path/to/vendor   Reuse pre-vendored Cargo crates for offline builds
+#
+# Output:
+#   Written to `dist/sbx-command[-kde]-*.pkg.tar.*`
+# Note: `makepkg` refuses to execute as UID 0; invoke as an unprivileged user.
+# ==============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -39,7 +49,7 @@ else
   INSTALL_NAME="sbx-command.install"
 fi
 
-PKG_VER="0.5.1"
+PKG_VER="0.6.0"
 OUT_DIR="$REPO_DIR/dist"
 
 if [[ "$(id -u)" -eq 0 ]]; then

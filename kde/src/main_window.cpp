@@ -1,11 +1,19 @@
+/**
+ * @file main_window.cpp
+ * @brief Qt 6 / KDE Plasma 6 UI implementation, theming, localization, and sync logic.
+ */
+
 #include "main_window.hpp"
 
 #include <QApplication>
 #include <QButtonGroup>
+#include <QClipboard>
+#include <QFileDialog>
 #include <QFont>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QMetaObject>
 #include <QProcess>
 #include <QScrollArea>
 #include <QSignalBlocker>
@@ -15,6 +23,7 @@
 
 namespace {
 
+/** Creates a styled container card frame (`sbxHeroCard` when `hero` is true, else `sbxCard`). */
 QFrame* makeCard(bool hero = false) {
     auto* frame = new QFrame();
     frame->setObjectName(hero ? QStringLiteral("sbxHeroCard") : QStringLiteral("sbxCard"));
@@ -22,6 +31,7 @@ QFrame* makeCard(bool hero = false) {
     return frame;
 }
 
+/** Wraps `content` inside a frameless vertical `QScrollArea`. */
 QScrollArea* wrapScrollPage(QWidget* content) {
     auto* area = new QScrollArea();
     area->setWidgetResizable(true);
@@ -31,6 +41,7 @@ QScrollArea* wrapScrollPage(QWidget* content) {
     return area;
 }
 
+/** Recursively schedules child widgets for deletion and removes all items from `layout`. */
 void clearLayout(QLayout* layout) {
     while (QLayoutItem* item = layout->takeAt(0)) {
         if (QWidget* w = item->widget()) {
@@ -43,10 +54,12 @@ void clearLayout(QLayout* layout) {
     }
 }
 
+/** Formats signed EQ/preamp decibel offsets with an explicit `+` prefix when positive. */
 QString formatSignedDb(int db) {
     return db > 0 ? QStringLiteral("+%1 dB").arg(db) : QStringLiteral("%1 dB").arg(db);
 }
 
+/** Builds a dark or light Fusion `QPalette` matching Creative Sound Blaster Command colors. */
 QPalette buildThemePalette(bool dark) {
     QPalette p;
     if (dark) {
@@ -81,6 +94,7 @@ QPalette buildThemePalette(bool dark) {
     return p;
 }
 
+/** QSS stylesheet framing sidebar buttons, sliders, cards, checkboxes, and log views. */
 QString buildWindowStyleSheet(bool dark) {
     const QString bg = dark ? QStringLiteral("#121620") : QStringLiteral("#f5f7fb");
     const QString panel = dark ? QStringLiteral("#171c29") : QStringLiteral("#ffffff");
@@ -184,10 +198,19 @@ QString buildWindowStyleSheet(bool dark) {
             border-color: %8;
             color: #ffffff;
         }
+        QPlainTextEdit#sbxLogView {
+            background-color: %3;
+            color: %5;
+            border: 1px solid %4;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 11px;
+        }
     )")
         .arg(bg, panel, sidebar, border, text, muted, hover, accent);
 }
 
+/** Returns inline stylesheet rules for diagnostic status pills (`Ok`, `Warning`, `Error`, `Info`). */
 QString badgeStyle(const QString& kind, bool dark) {
     if (kind == QLatin1String("Ok")) {
         return dark ? QStringLiteral("background: rgba(46,204,113,0.18); color: #5ee694; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;")
@@ -205,12 +228,14 @@ QString badgeStyle(const QString& kind, bool dark) {
                 : QStringLiteral("background: rgba(25,118,210,0.12); color: #0b5ed7; border-radius: 5px; padding: 2px 8px; font-size: 11px; font-weight: 700;");
 }
 
+/** Returns high-contrast warning banner stylesheet matching light or dark theme. */
 QString bannerStyle(bool dark) {
     return dark
         ? QStringLiteral("background: rgba(241,196,15,0.14); border: 1px solid rgba(241,196,15,0.35); color: #f8cf4e; border-radius: 8px; padding: 9px 12px; font-size: 12px; font-weight: 600;")
         : QStringLiteral("background: rgba(217,130,0,0.12); border: 1px solid rgba(217,130,0,0.32); color: #8a4b00; border-radius: 8px; padding: 9px 12px; font-size: 12px; font-weight: 600;");
 }
 
+/** Creates an initially hidden word-wrapped warning banner label in `root`. */
 QLabel* makeWarnBanner(QVBoxLayout* root) {
     auto* lbl = new QLabel();
     lbl->setWordWrap(true);
@@ -219,6 +244,7 @@ QLabel* makeWarnBanner(QVBoxLayout* root) {
     return lbl;
 }
 
+/** Replaces `box` items only when item texts actually differ, avoiding popup close/flicker. */
 void syncComboOptions(QComboBox* box, const QStringList& items, int selectedIdx) {
     bool same = (box->count() == items.size());
     if (same) {
@@ -281,6 +307,12 @@ MainWindow::MainWindow(const QString& preferredCard,
     }
 }
 
+MainWindow::~MainWindow() {
+    if (logThread_ && logThread_->isRunning()) {
+        logThread_->wait();
+    }
+}
+
 void MainWindow::buildUi() {
     auto* central = new QWidget(this);
     auto* outer = new QVBoxLayout(central);
@@ -299,6 +331,7 @@ void MainWindow::buildUi() {
     stack_->addWidget(buildPlaybackTab());
     stack_->addWidget(buildRecordingTab());
     stack_->addWidget(buildMixerTab());
+    stack_->addWidget(buildAboutTab());
 
     body->addWidget(buildSidebar());
     body->addWidget(stack_, 1);
@@ -399,16 +432,17 @@ QWidget* MainWindow::buildSidebar() {
     brandCol->addWidget(capBadge_);
     col->addWidget(brand);
 
-    const std::array<const char*, 5> icons = {
+    const std::array<const char*, 6> icons = {
         "audio-speakers",
         "view-media-equalizer",
         "audio-headphones",
         "audio-input-microphone",
         "utilities-system-monitor",
+        "help-about",
     };
     auto* navGroup = new QButtonGroup(this);
     navGroup->setExclusive(true);
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 6; ++i) {
         auto* btn = new QPushButton();
         btn->setCheckable(true);
         btn->setProperty("sbxNav", true);
@@ -690,18 +724,7 @@ QWidget* MainWindow::buildEqTab() {
     eqResetBtn_ = new QPushButton();
     eqResetBtn_->setProperty("sbxChip", true);
     connect(eqResetBtn_, &QPushButton::clicked, this, [this]() {
-        bool hasPreamp = lastPayload_.value(QStringLiteral("state"))
-                             .toObject()
-                             .value(QStringLiteral("caps"))
-                             .toObject()
-                             .value(QStringLiteral("has_eq_preamp"))
-                             .toBool();
-        if (hasPreamp) {
-            dispatchOp(QStringLiteral("EqPreampDb"), 0);
-        }
-        for (int i = 0; i < 10; ++i) {
-            dispatchPair(QStringLiteral("EqBandDb"), i, 0);
-        }
+        dispatchUnitOp(QStringLiteral("EqResetFlat"));
     });
     eqMasterSw_ = new QCheckBox();
     connect(eqMasterSw_, &QCheckBox::toggled, this, [this](bool on) {
@@ -715,6 +738,7 @@ QWidget* MainWindow::buildEqTab() {
     root->addWidget(hero);
 
     eqBanner_ = makeWarnBanner(root);
+    eqBandsBanner_ = makeWarnBanner(root);
 
     auto* curveCard = makeCard(false);
     auto* curveLayout = new QVBoxLayout(curveCard);
@@ -757,17 +781,29 @@ QWidget* MainWindow::buildEqTab() {
     };
 
     bandsRow->addLayout(makeSliderCol(eqPreampVal_, eqPreampSlider_, eqPreampLbl_), 1);
+    eqPreampTimer_ = new QTimer(this);
+    eqPreampTimer_->setSingleShot(true);
+    eqPreampTimer_->setInterval(45);
+    connect(eqPreampTimer_, &QTimer::timeout, this, [this]() {
+        if (eqPreampSlider_) dispatchOp(QStringLiteral("EqPreampDb"), eqPreampSlider_->value());
+    });
     connect(eqPreampSlider_, &QSlider::valueChanged, this, [this](int db) {
         eqPreampVal_->setText(formatSignedDb(db));
-        if (!syncing_) dispatchOp(QStringLiteral("EqPreampDb"), db);
+        if (!syncing_) eqPreampTimer_->start();
         redrawEqCurve();
     });
 
     for (int i = 0; i < 10; ++i) {
         bandsRow->addLayout(makeSliderCol(eqBandVals_[i], eqBandSliders_[i], eqBandLabels_[i]), 1);
+        eqBandTimers_[i] = new QTimer(this);
+        eqBandTimers_[i]->setSingleShot(true);
+        eqBandTimers_[i]->setInterval(45);
+        connect(eqBandTimers_[i], &QTimer::timeout, this, [this, i]() {
+            if (eqBandSliders_[i]) dispatchPair(QStringLiteral("EqBandDb"), i, eqBandSliders_[i]->value());
+        });
         connect(eqBandSliders_[i], &QSlider::valueChanged, this, [this, i](int db) {
             eqBandVals_[i]->setText(formatSignedDb(db));
-            if (!syncing_) dispatchPair(QStringLiteral("EqBandDb"), i, db);
+            if (!syncing_) eqBandTimers_[i]->start();
             redrawEqCurve();
         });
     }
@@ -1265,6 +1301,138 @@ QWidget* MainWindow::buildMixerTab() {
     return wrapScrollPage(page);
 }
 
+QWidget* MainWindow::buildAboutTab() {
+    auto* page = new QWidget();
+    page->setObjectName(QStringLiteral("sbxPageContent"));
+    auto* root = new QVBoxLayout(page);
+    root->setContentsMargins(16, 16, 16, 18);
+    root->setSpacing(12);
+
+    const QJsonObject appInfo = CoreBridge::appInfo();
+    const QString version = appInfo.value(QStringLiteral("version")).toString(QStringLiteral("0.6.0"));
+    const QString repoUrl = appInfo.value(QStringLiteral("repo_url"))
+                                .toString(QStringLiteral("https://github.com/termitll/sbx-command"));
+
+    auto* aboutCard = makeCard(true);
+    auto* aboutLayout = new QVBoxLayout(aboutCard);
+    aboutLayout->setContentsMargins(16, 14, 16, 14);
+    aboutLayout->setSpacing(8);
+    aboutTitle_ = new QLabel();
+    aboutTitle_->setObjectName(QStringLiteral("sbxSectionTitle"));
+    aboutDesc_ = new QLabel();
+    aboutDesc_->setObjectName(QStringLiteral("sbxMuted"));
+    aboutDesc_->setWordWrap(true);
+    aboutLayout->addWidget(aboutTitle_);
+    aboutLayout->addWidget(aboutDesc_);
+
+    auto* grid = new QGridLayout();
+    grid->setHorizontalSpacing(20);
+    grid->setVerticalSpacing(6);
+    grid->setColumnStretch(1, 1);
+
+    aboutVerKey_ = new QLabel();
+    aboutVerVal_ = new QLabel(QStringLiteral("v%1").arg(version));
+    aboutVerVal_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+    aboutFeKey_ = new QLabel();
+    aboutFeVal_ = new QLabel(QStringLiteral("KDE Plasma 6 / Qt 6 (sbx-command-kde)"));
+    aboutFeVal_->setObjectName(QStringLiteral("sbxMuted"));
+    aboutLicKey_ = new QLabel();
+    aboutLicVal_ = new QLabel(QStringLiteral("GPL-2.0-or-later"));
+    aboutLicVal_->setObjectName(QStringLiteral("sbxMuted"));
+    aboutRepoKey_ = new QLabel();
+    aboutRepoLink_ = new QLabel(
+        QStringLiteral("<a href=\"%1\">%1</a>").arg(repoUrl.toHtmlEscaped()));
+    aboutRepoLink_->setTextFormat(Qt::RichText);
+    aboutRepoLink_->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    aboutRepoLink_->setOpenExternalLinks(true);
+
+    grid->addWidget(aboutVerKey_, 0, 0);
+    grid->addWidget(aboutVerVal_, 0, 1, Qt::AlignLeft);
+    grid->addWidget(aboutFeKey_, 1, 0);
+    grid->addWidget(aboutFeVal_, 1, 1);
+    grid->addWidget(aboutLicKey_, 2, 0);
+    grid->addWidget(aboutLicVal_, 2, 1);
+    grid->addWidget(aboutRepoKey_, 3, 0);
+    grid->addWidget(aboutRepoLink_, 3, 1);
+    aboutLayout->addLayout(grid);
+    root->addWidget(aboutCard);
+
+    auto* logsCard = makeCard(false);
+    auto* logsLayout = new QVBoxLayout(logsCard);
+    logsLayout->setContentsMargins(16, 14, 16, 14);
+    logsLayout->setSpacing(10);
+    logsTitle_ = new QLabel();
+    logsTitle_->setObjectName(QStringLiteral("sbxCardTitle"));
+    logsDesc_ = new QLabel();
+    logsDesc_->setObjectName(QStringLiteral("sbxMuted"));
+    logsDesc_->setWordWrap(true);
+    logsLayout->addWidget(logsTitle_);
+    logsLayout->addWidget(logsDesc_);
+
+    auto* btnRow = new QHBoxLayout();
+    btnRow->setSpacing(8);
+    logsCollectBtn_ = new QPushButton();
+    logsCollectBtn_->setObjectName(QStringLiteral("sbxAccentBtn"));
+    logsSaveBtn_ = new QPushButton();
+    logsSaveBtn_->setProperty("sbxChip", true);
+    logsSaveBtn_->setEnabled(false);
+    logsCopyBtn_ = new QPushButton();
+    logsCopyBtn_->setProperty("sbxChip", true);
+    logsCopyBtn_->setEnabled(false);
+    btnRow->addWidget(logsCollectBtn_);
+    btnRow->addWidget(logsSaveBtn_);
+    btnRow->addWidget(logsCopyBtn_);
+    btnRow->addStretch(1);
+    logsLayout->addLayout(btnRow);
+
+    logsStatusLbl_ = new QLabel();
+    logsStatusLbl_->setObjectName(QStringLiteral("sbxMuted"));
+    logsStatusLbl_->setWordWrap(true);
+    logsLayout->addWidget(logsStatusLbl_);
+
+    logsView_ = new QPlainTextEdit();
+    logsView_->setObjectName(QStringLiteral("sbxLogView"));
+    logsView_->setReadOnly(true);
+    logsView_->setMinimumHeight(280);
+    logsLayout->addWidget(logsView_, 1);
+
+    connect(logsCollectBtn_, &QPushButton::clicked, this, [this]() {
+        startLogCollection();
+    });
+    connect(logsCopyBtn_, &QPushButton::clicked, this, [this]() {
+        if (logsReport_.isEmpty()) return;
+        if (QClipboard* cb = QGuiApplication::clipboard()) {
+            cb->setText(logsReport_);
+            logStatusKind_ = QStringLiteral("copied");
+            updateLogStatusLabel();
+        }
+    });
+    connect(logsSaveBtn_, &QPushButton::clicked, this, [this]() {
+        if (logsReport_.isEmpty()) return;
+        const QString defName = logsSuggestedName_.isEmpty()
+                                    ? QStringLiteral("sbx-command-logs.txt")
+                                    : logsSuggestedName_;
+        const QString path = QFileDialog::getSaveFileName(
+            this,
+            tStr("logs_save_btn"),
+            defName,
+            QStringLiteral("Text Logs (*.txt *.log);;All Files (*)"));
+        if (path.isEmpty()) return;
+        const OpOutcome out = CoreBridge::saveLogFile(path, logsReport_);
+        if (out.ok) {
+            logStatusKind_ = QStringLiteral("saved");
+            logStatusErr_.clear();
+        } else {
+            logStatusKind_ = QStringLiteral("failed");
+            logStatusErr_ = out.error;
+        }
+        updateLogStatusLabel();
+    });
+
+    root->addWidget(logsCard, 1);
+    return wrapScrollPage(page);
+}
+
 QString MainWindow::tStr(const char* key) const {
     return i18n_.value(QString::fromLatin1(key)).toString();
 }
@@ -1288,18 +1456,81 @@ void MainWindow::setComboItems(QComboBox* box, const QStringList& items, int sel
     }
 }
 
-void MainWindow::dispatchOp(const QString& opName, const QJsonValue& value) {
-    OpOutcome out = core_.applyOp(opName, value);
+void MainWindow::finishDispatch(const OpOutcome& out) {
     statusBadge_->setText(out.ok ? tStr("status_applied")
                                  : QStringLiteral("Error: ") + out.error);
     syncUi();
 }
 
+void MainWindow::dispatchOp(const QString& opName, const QJsonValue& value) {
+    finishDispatch(core_.applyOp(opName, value));
+}
+
+void MainWindow::dispatchUnitOp(const QString& opName) {
+    finishDispatch(core_.applyUnitOp(opName));
+}
+
 void MainWindow::dispatchPair(const QString& opName, int index, qint64 value) {
-    OpOutcome out = core_.applyOpPair(opName, index, value);
-    statusBadge_->setText(out.ok ? tStr("status_applied")
-                                 : QStringLiteral("Error: ") + out.error);
-    syncUi();
+    finishDispatch(core_.applyOpPair(opName, index, value));
+}
+
+void MainWindow::updateLogStatusLabel() {
+    if (!logsStatusLbl_) return;
+    if (logStatusKind_ == QLatin1String("collecting")) {
+        logsStatusLbl_->setText(tStr("logs_status_collecting"));
+    } else if (logStatusKind_ == QLatin1String("ready")) {
+        logsStatusLbl_->setText(tStr("logs_status_ready"));
+    } else if (logStatusKind_ == QLatin1String("copied")) {
+        logsStatusLbl_->setText(tStr("logs_status_copied"));
+    } else if (logStatusKind_ == QLatin1String("saved")) {
+        logsStatusLbl_->setText(tStr("logs_status_saved"));
+    } else if (logStatusKind_ == QLatin1String("failed")) {
+        logsStatusLbl_->setText(QStringLiteral("Error: ") + logStatusErr_);
+    } else {
+        logsStatusLbl_->setText(tStr("logs_status_empty"));
+    }
+}
+
+void MainWindow::startLogCollection() {
+    if (logThread_ && logThread_->isRunning()) {
+        return;
+    }
+    logStatusKind_ = QStringLiteral("collecting");
+    logStatusErr_.clear();
+    updateLogStatusLabel();
+    if (logsCollectBtn_) logsCollectBtn_->setEnabled(false);
+
+    const QString lang = langCode_;
+    QPointer<MainWindow> self(this);
+    logThread_ = QThread::create([this, self, lang]() {
+        const QJsonObject payload =
+            core_.collectLogs(lang, QStringLiteral("KDE Plasma 6 / Qt 6 (sbx-command-kde)"));
+        QMetaObject::invokeMethod(
+            qApp,
+            [self, payload]() {
+                if (!self) return;
+                if (payload.value(QStringLiteral("ok")).toBool(false)) {
+                    self->logsReport_ = payload.value(QStringLiteral("report")).toString();
+                    self->logsSuggestedName_ =
+                        payload.value(QStringLiteral("suggested_filename")).toString();
+                    if (self->logsView_) {
+                        self->logsView_->setPlainText(self->logsReport_);
+                    }
+                    self->logStatusKind_ = QStringLiteral("ready");
+                    self->logStatusErr_.clear();
+                    if (self->logsSaveBtn_) self->logsSaveBtn_->setEnabled(true);
+                    if (self->logsCopyBtn_) self->logsCopyBtn_->setEnabled(true);
+                } else {
+                    self->logStatusKind_ = QStringLiteral("failed");
+                    self->logStatusErr_ = payload.value(QStringLiteral("error")).toString();
+                }
+                if (self->logsCollectBtn_) self->logsCollectBtn_->setEnabled(true);
+                self->updateLogStatusLabel();
+            },
+            Qt::QueuedConnection);
+    });
+    connect(logThread_, &QThread::finished, logThread_, &QObject::deleteLater);
+    logThread_->start();
 }
 
 QSlider* MainWindow::makeLedRgbSlider(
@@ -1414,8 +1645,9 @@ void MainWindow::applyLang(const QString& langPref) {
     setComboItems(themeCombo_, {tStr("theme_system"), tStr("theme_dark"), tStr("theme_light")}, tIdx);
     langLbl_->setText(tStr("lang_label"));
 
-    const std::array<const char*, 5> navKeys = {"nav_sbx", "nav_eq", "nav_playback", "nav_recording", "nav_mixer"};
-    for (int i = 0; i < 5; ++i) {
+    const std::array<const char*, 6> navKeys = {
+        "nav_sbx", "nav_eq", "nav_playback", "nav_recording", "nav_mixer", "nav_about"};
+    for (int i = 0; i < 6; ++i) {
         navButtons_[i]->setText(QStringLiteral("  ") + tStr(navKeys[i]));
     }
 
@@ -1551,6 +1783,20 @@ void MainWindow::applyLang(const QString& langPref) {
     rawHdr_->setText(tStr("raw_title"));
     rawReloadBtn_->setText(tStr("raw_reload"));
 
+    // About & Log Collector tab
+    aboutTitle_->setText(tStr("about_title"));
+    aboutDesc_->setText(tStr("about_desc"));
+    aboutVerKey_->setText(tStr("about_version"));
+    aboutFeKey_->setText(tStr("about_frontend"));
+    aboutLicKey_->setText(tStr("about_license"));
+    aboutRepoKey_->setText(tStr("about_repo"));
+    logsTitle_->setText(tStr("logs_title"));
+    logsDesc_->setText(tStr("logs_desc"));
+    logsCollectBtn_->setText(tStr("logs_collect_btn"));
+    logsSaveBtn_->setText(tStr("logs_save_btn"));
+    logsCopyBtn_->setText(tStr("logs_copy_btn"));
+    updateLogStatusLabel();
+
     syncUi();
 }
 
@@ -1665,6 +1911,8 @@ void MainWindow::syncUi() {
 
     statusBadge_->setStyleSheet(badgeStyle(QStringLiteral("Info"), isDark_));
 
+    aboutVerVal_->setStyleSheet(badgeStyle(QStringLiteral("Info"), isDark_));
+
     bool isDemo = s.value(QStringLiteral("is_demo")).toBool(true);
     if (isDemo) {
         modeBadge_->setText(tStr("badge_demo"));
@@ -1760,20 +2008,27 @@ void MainWindow::syncUi() {
     sbxDialog_.value->setText(QStringLiteral("%1 %").arg(dlgLvl));
 
     // EQ tab
+    const bool hasEqBands = caps.value(QStringLiteral("has_eq_bands")).toBool(hasHwEq);
+    const bool hasEqPresets =
+        caps.value(QStringLiteral("has_eq_preset")).toBool(hasHwEq) || hasEqBands;
+    const bool eqActiveBands = hasHwEq && hasEqBands;
     eqBanner_->setStyleSheet(bannerStyle(isDark_));
     eqBanner_->setText(tStr("eq_no_hw_banner"));
     eqBanner_->setVisible(!hasHwEq);
+    eqBandsBanner_->setStyleSheet(bannerStyle(isDark_));
+    eqBandsBanner_->setText(tStr("eq_bands_missing"));
+    eqBandsBanner_->setVisible(hasHwEq && !hasEqBands);
     eqMasterSw_->setEnabled(hasHwEq);
-    eqPresetCombo_->setEnabled(hasHwEq);
-    eqResetBtn_->setEnabled(hasHwEq);
+    eqPresetCombo_->setEnabled(hasHwEq && hasEqPresets);
+    eqResetBtn_->setEnabled(hasHwEq && (hasEqPresets || hasEqBands));
     eqMasterSw_->setChecked(s.value(QStringLiteral("eq_on")).toBool());
-    eqPresetCombo_->setCurrentIndex(s.value(QStringLiteral("eq_preset")).toInt());
+    eqPresetCombo_->setCurrentIndex(std::clamp(s.value(QStringLiteral("eq_preset")).toInt(), 0, 9));
     bool hasPreamp = caps.value(QStringLiteral("has_eq_preamp")).toBool();
-    eqPreampSlider_->setEnabled(hasHwEq && hasPreamp);
+    eqPreampSlider_->setEnabled(eqActiveBands && hasPreamp);
     const int preampDb = s.value(QStringLiteral("eq_preamp_db")).toInt();
     eqPreampSlider_->setValue(preampDb);
     eqPreampVal_->setText(formatSignedDb(preampDb));
-    eqPreampHint_->setVisible(hasHwEq);
+    eqPreampHint_->setVisible(eqActiveBands);
     eqPreampHint_->setText(hasPreamp ? tStr("eq_preamp_ok") : tStr("eq_preamp_missing"));
 
     const QJsonArray bandLabels = lastPayload_.value(QStringLiteral("eq_band_labels")).toArray();
@@ -1781,7 +2036,7 @@ void MainWindow::syncUi() {
     for (int i = 0; i < 10; ++i) {
         if (i < bandLabels.size()) eqBandLabels_[i]->setText(bandLabels.at(i).toString());
         int db = (i < bandsArr.size()) ? bandsArr.at(i).toInt() : 0;
-        eqBandSliders_[i]->setEnabled(hasHwEq);
+        eqBandSliders_[i]->setEnabled(eqActiveBands);
         eqBandSliders_[i]->setValue(db);
         eqBandVals_[i]->setText(formatSignedDb(db));
     }

@@ -1,8 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Stages the installed FHS filesystem layout for either GTK4 (sbx-command) or KDE (sbx-command-kde).
-# Usage: stage-tree.sh --variant gtk|kde --root <DESTDIR> --bin <BINARY_PATH> [--no-doc]
+# ==============================================================================
+# stage-tree.sh
+# Stages the installed FHS filesystem layout for either GTK4 (`sbx-command`) or
+# KDE (`sbx-command-kde`), shared by Debian/Ubuntu, RPM, and Arch packaging recipes.
+#
+# Usage:
+#   stage-tree.sh --variant gtk|kde --root <DESTDIR> --bin <BINARY_PATH> [--no-doc]
+#
+# Staged locations under `<DESTDIR>`:
+#   - `/usr/bin/{PKG_NAME}` & helper symlinks (`{CMD_PREFIX}-diagnose`, `-fix-sound`, `-extract-ae9`)
+#   - `/usr/lib/{PKG_NAME}/` helper shell scripts
+#   - `/usr/share/applications/` & `/usr/share/icons/hicolor/scalable/apps/`
+#   - `/etc/wireplumber/wireplumber.conf.d/` (`51-ae7.conf` for GTK, `52-ae7-kde.conf` for KDE)
+#   - `/usr/share/{PKG_NAME}/kernel/{patches,dkms}` & modprobe templates
+#   - `/usr/share/doc/{PKG_NAME}/README.md` (omitted when `--no-doc` is passed)
+# ==============================================================================
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
