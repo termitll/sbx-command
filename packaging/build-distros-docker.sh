@@ -257,7 +257,11 @@ done
 
 (
   cd "$OUT_DIR"
-  sha256sum *.deb *.rpm *.pkg.tar.* > SHA256SUMS.txt 2>/dev/null || true
+  shopt -s nullglob
+  pkgs=(*.deb *.rpm *.pkg.tar.* *.snap)
+  if [[ "${#pkgs[@]}" -gt 0 ]]; then
+    sha256sum "${pkgs[@]}" > SHA256SUMS.txt
+  fi
 )
 
 echo

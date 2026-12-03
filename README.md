@@ -109,6 +109,13 @@ sudo zypper --no-gpg-checks install ./sbx-command-kde-0.6.1-1.opensuse_leap16.0.
 # Arch Linux (x86_64)
 sudo pacman -U ./sbx-command-kde-0.6.1-1-x86_64.pkg.tar.zst
 
+# Universal Snap (core24, strict confinement)
+sudo snap install --dangerous ./sbx-command-kde_0.6.1_amd64.snap
+sudo snap connect sbx-command-kde:alsa
+sudo snap connect sbx-command-kde:hardware-observe
+sudo snap connect sbx-command-kde:system-observe
+sudo snap connect sbx-command-kde:log-observe
+
 # --- GTK4 Edition (sbx-command) ---
 sudo apt install ./sbx-command_0.6.1-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
 sudo apt install ./sbx-command_0.6.1-1+ubuntu24.04_amd64.deb       # Ubuntu 24.04 LTS
@@ -117,7 +124,16 @@ sudo dnf install ./sbx-command-0.6.1-1.fc45.x86_64.rpm             # Fedora 45
 sudo zypper --no-gpg-checks install ./sbx-command-0.6.1-1.opensuse_tumbleweed.x86_64.rpm
 sudo zypper --no-gpg-checks install ./sbx-command-0.6.1-1.opensuse_leap16.0.x86_64.rpm
 sudo pacman -U ./sbx-command-0.6.1-1-x86_64.pkg.tar.zst            # Arch Linux
+
+# Universal Snap (core24, strict confinement)
+sudo snap install --dangerous ./sbx-command_0.6.1_amd64.snap
+sudo snap connect sbx-command:alsa
+sudo snap connect sbx-command:hardware-observe
+sudo snap connect sbx-command:system-observe
+sudo snap connect sbx-command:log-observe
 ```
+
+> **Snap note:** `strict` snaps expose `diagnose`, `fix-sound`, and `extract-ae9` as `sbx-command.<cmd>` / `sbx-command-kde.<cmd>`. Kernel DKMS (`sbx-install-dkms`) and `/etc/wireplumber` system rules still require running on the host outside Snap confinement.
 
 After installation:
 ```bash
@@ -148,6 +164,7 @@ sbx-command-kde --demo-model fxpro --lang system # Simulate Audigy Fx Pro using 
 ./packaging/build-rpm.sh [--kde]                 # Fedora / openSUSE (.rpm)
 ./packaging/build-arch.sh [--kde]                # Arch Linux (.pkg.tar.zst, non-root)
 ./packaging/build-distros-docker.sh [--kde]      # Build Ubuntu 24.04, Debian, Fedora 45, openSUSE & Arch via Docker
+./packaging/build-snap.sh [--gtk|--kde|all]      # Build core24 strict .snap packages via Docker Snapcraft
 
 # Or compile KDE Plasma 6 UI directly from source
 cargo test --manifest-path app/Cargo.toml --no-default-features --features kde-ffi
@@ -165,7 +182,7 @@ cmake --build kde/build -j"$(nproc)"
 - `kernel/dkms/` — DKMS build & installer (`install-ae7-dkms.sh`)
 - `scripts/` — `diagnose-ae7.sh`, `fix-sound-now.sh`, and `extract-ae9-overlay.sh`
 - `configs/` — WirePlumber (`51-ae7.conf`, `52-ae9-no-capture.conf`) and optional `modprobe.d` rules
-- `packaging/` — shared tree stager (`stage-tree.sh`), `.deb` (`build-deb.sh`), `.rpm` (`rpm/sbx-command*.spec`, `build-rpm.sh`), Arch (`arch/`, `arch-kde/`, `build-arch.sh`), Docker multi-distro builder (`build-distros-docker.sh`), desktop entries, and SVG icon
+- `packaging/` — shared tree stager (`stage-tree.sh`), `.deb` (`build-deb.sh`), `.rpm` (`rpm/sbx-command*.spec`, `build-rpm.sh`), Arch (`arch/`, `arch-kde/`, `build-arch.sh`), Snap (`snap/`, `build-snap.sh`), Docker multi-distro builder (`build-distros-docker.sh`), desktop entries, and SVG icon
 
 ## License
 [GPL-2.0-or-later](LICENSE) — kernel patch and DKMS module files under `kernel/` are licensed under `GPL-2.0` for Linux kernel compatibility.
