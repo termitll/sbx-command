@@ -112,6 +112,9 @@ sudo pacman -U ./sbx-command-kde-0.6.1-1-x86_64.pkg.tar.zst
 # Universal Snap (core26, classic confinement — direct hardware & host access)
 sudo snap install --classic --dangerous ./sbx-command-kde_0.6.1_amd64.snap
 
+# Portable AppImage (built on Ubuntu 26.04)
+chmod +x ./sbx-command-kde-0.6.1-x86_64.AppImage && ./sbx-command-kde-0.6.1-x86_64.AppImage
+
 # --- GTK4 Edition (sbx-command) ---
 sudo apt install ./sbx-command_0.6.1-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
 sudo apt install ./sbx-command_0.6.1-1+ubuntu24.04_amd64.deb       # Ubuntu 24.04 LTS
@@ -123,9 +126,14 @@ sudo pacman -U ./sbx-command-0.6.1-1-x86_64.pkg.tar.zst            # Arch Linux
 
 # Universal Snap (core26, classic confinement — direct hardware & host access)
 sudo snap install --classic --dangerous ./sbx-command_0.6.1_amd64.snap
+
+# Portable AppImage (built on Ubuntu 26.04)
+chmod +x ./sbx-command-0.6.1-x86_64.AppImage && ./sbx-command-0.6.1-x86_64.AppImage
 ```
 
 > **Snap note:** `classic` snaps expose helper commands as `sbx-command.<cmd>` / `sbx-command-kde.<cmd>` (`diagnose`, `fix-sound`, `extract-ae9`, and `sudo sbx-command.install-dkms`) with direct access to ALSA devices, host WirePlumber configs, and kernel DKMS.
+>
+> **AppImage note:** Portable AppImages support `--diagnose`, `--fix-sound`, `--extract-ae9`, and `sudo ... --install-dkms` directly (or via `sbx-command-<cmd>` symlinks).
 
 After installation:
 ```bash
@@ -157,6 +165,7 @@ sbx-command-kde --demo-model fxpro --lang system # Simulate Audigy Fx Pro using 
 ./packaging/build-arch.sh [--kde]                # Arch Linux (.pkg.tar.zst, non-root)
 ./packaging/build-distros-docker.sh [--kde]      # Build Ubuntu 24.04, Debian, Fedora 45, openSUSE & Arch via Docker
 ./packaging/build-snap.sh [--gtk|--kde|all]      # Build core26 classic .snap packages (Ubuntu 26.04 / snapcraft 9.3.0)
+./packaging/build-appimage.sh [--gtk|--kde|all]  # Build portable .AppImage packages (Ubuntu 26.04)
 
 # Or compile KDE Plasma 6 UI directly from source
 cargo test --manifest-path app/Cargo.toml --no-default-features --features kde-ffi
@@ -174,7 +183,7 @@ cmake --build kde/build -j"$(nproc)"
 - `kernel/dkms/` — DKMS build & installer (`install-ae7-dkms.sh`)
 - `scripts/` — `diagnose-ae7.sh`, `fix-sound-now.sh`, and `extract-ae9-overlay.sh`
 - `configs/` — WirePlumber (`51-ae7.conf`, `52-ae9-no-capture.conf`) and optional `modprobe.d` rules
-- `packaging/` — shared tree stager (`stage-tree.sh`), `.deb` (`build-deb.sh`), `.rpm` (`rpm/sbx-command*.spec`, `build-rpm.sh`), Arch (`arch/`, `arch-kde/`, `build-arch.sh`), Snap (`snap/`, `build-snap.sh`), Docker multi-distro builder (`build-distros-docker.sh`), desktop entries, and SVG icon
+- `packaging/` — shared tree stager (`stage-tree.sh`), `.deb` (`build-deb.sh`), `.rpm` (`rpm/sbx-command*.spec`, `build-rpm.sh`), Arch (`arch/`, `arch-kde/`, `build-arch.sh`), Snap (`snap/`, `build-snap.sh`), AppImage (`appimage/`, `build-appimage.sh`), Docker multi-distro builder (`build-distros-docker.sh`), desktop entries, and SVG icon
 
 ## License
 [GPL-2.0-or-later](LICENSE) — kernel patch and DKMS module files under `kernel/` are licensed under `GPL-2.0` for Linux kernel compatibility.

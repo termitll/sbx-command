@@ -34,6 +34,10 @@ elif [[ ! -f "$WP_CONF" && -n "${SNAP:-}" && -f "$SNAP/usr/share/sbx-command/wir
   WP_CONF="$SNAP/usr/share/sbx-command/wireplumber/51-ae7.conf"
 elif [[ ! -f "$WP_CONF" && -n "${SNAP:-}" && -f "$SNAP/usr/share/sbx-command-kde/wireplumber/51-ae7.conf" ]]; then
   WP_CONF="$SNAP/usr/share/sbx-command-kde/wireplumber/51-ae7.conf"
+elif [[ ! -f "$WP_CONF" && -n "${APPDIR:-}" && -f "$APPDIR/usr/share/sbx-command/wireplumber/51-ae7.conf" ]]; then
+  WP_CONF="$APPDIR/usr/share/sbx-command/wireplumber/51-ae7.conf"
+elif [[ ! -f "$WP_CONF" && -n "${APPDIR:-}" && -f "$APPDIR/usr/share/sbx-command-kde/wireplumber/51-ae7.conf" ]]; then
+  WP_CONF="$APPDIR/usr/share/sbx-command-kde/wireplumber/51-ae7.conf"
 fi
 
 case "$TARGET" in

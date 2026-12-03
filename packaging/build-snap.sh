@@ -152,7 +152,7 @@ docker run --rm \
 (
   cd "$OUT_DIR"
   shopt -s nullglob
-  pkgs=(*.deb *.rpm *.pkg.tar.* *.snap)
+  pkgs=(*.deb *.rpm *.pkg.tar.* *.snap *.AppImage)
   if [[ "${#pkgs[@]}" -gt 0 ]]; then
     sha256sum "${pkgs[@]}" > SHA256SUMS.txt
   fi
