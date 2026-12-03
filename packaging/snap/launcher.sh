@@ -3,7 +3,7 @@
 # Copyright (C) 2026 termitll
 set -euo pipefail
 
-# Runtime environment wrapper for strict core24 Snap packages (`sbx-command` & `sbx-command-kde`).
+# Runtime environment wrapper for strict core26 Snap packages (`sbx-command` & `sbx-command-kde`).
 if [[ $# -lt 1 ]]; then
   echo "Usage: sbx-snap-launch <snap-relative-binary> [args...]" >&2
   exit 1

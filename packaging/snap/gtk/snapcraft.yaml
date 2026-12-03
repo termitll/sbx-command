@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2026 termitll
 name: sbx-command
-base: core24
+title: SBX Command
+base: core26
 version: '0.6.1'
 summary: Unofficial Sound Blaster Control Center for Linux (GTK4)
 description: |
@@ -18,6 +19,7 @@ description: |
   `snap connect` depending on your distribution. Kernel DKMS installation and
   system-wide `/etc/wireplumber` edits must still be performed on the host.
 license: GPL-2.0-or-later
+contact: https://github.com/termitll/sbx-command/issues
 website: https://github.com/termitll/sbx-command
 source-code: https://github.com/termitll/sbx-command
 issues: https://github.com/termitll/sbx-command/issues
@@ -87,8 +89,8 @@ parts:
       - pkg-config
       - libasound2-dev
       - libgtk-4-dev
-      - rustup
-      - ca-certificates
+      - rustc
+      - cargo
       - libglib2.0-bin
       - libgdk-pixbuf2.0-bin
     stage-packages:
@@ -111,15 +113,9 @@ parts:
       - fontconfig
     override-build: |
       set -euo pipefail
-      export RUSTUP_HOME="${RUSTUP_HOME:-/tmp/sbx-rustup}"
       export CARGO_HOME="${CARGO_HOME:-/tmp/sbx-cargo}"
-      if ! rustc --version >/dev/null 2>&1; then
-        rustup toolchain install stable --profile minimal --no-self-update
-        rustup default stable
-      fi
-      export PATH="$CARGO_HOME/bin:$PATH"
-
       export CARGO_TARGET_DIR="$CRAFT_PART_BUILD/cargo-target"
+
       CARGO_ARGS=(--manifest-path "$CRAFT_PART_SRC/app/Cargo.toml" --release --locked)
       if [[ -f "$CRAFT_PART_SRC/.cargo/config.toml" ]]; then
         CARGO_ARGS+=(--offline)

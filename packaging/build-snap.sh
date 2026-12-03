@@ -5,9 +5,10 @@ set -euo pipefail
 
 # ==============================================================================
 # build-snap.sh
-# Builds strict core24 `.snap` packages for `sbx-command` (GTK4) and/or
-# `sbx-command-kde` (Qt 6 / KDE Plasma 6) inside a single ephemeral
-# `ghcr.io/canonical/snapcraft:8_core24` container using vendored Cargo crates.
+# Builds Ubuntu 26.04 LTS (core26) strict `.snap` packages for `sbx-command`
+# (GTK4) and/or `sbx-command-kde` (Qt 6 / KDE Plasma 6) inside a single
+# ephemeral `ghcr.io/canonical/snapcraft:9_core26` container upgraded to
+# `snapcraft 9.3.0` using vendored Cargo crates.
 #
 # Usage:
 #   ./packaging/build-snap.sh [--gtk|--kde|all]
@@ -48,7 +49,8 @@ if [[ "${#TARGETS[@]}" -eq 0 ]]; then
   TARGETS=(gtk kde)
 fi
 
-SNAPCRAFT_IMAGE="${SNAPCRAFT_IMAGE:-ghcr.io/canonical/snapcraft:8_core24}"
+SNAPCRAFT_IMAGE="${SNAPCRAFT_IMAGE:-ghcr.io/canonical/snapcraft:9_core26}"
+SNAPCRAFT_TAG="${SNAPCRAFT_TAG:-9.3.0}"
 HOST_UID="$(id -u)"
 HOST_GID="$(id -g)"
 
@@ -78,7 +80,7 @@ directory = "/work/vendor"
 EOF
 
 TARGETS_STR="${TARGETS[*]}"
-echo "=== Building core24 snaps ($TARGETS_STR) via $SNAPCRAFT_IMAGE ==="
+echo "=== Building core26 snaps ($TARGETS_STR) via $SNAPCRAFT_IMAGE + snapcraft $SNAPCRAFT_TAG ==="
 
 docker run --rm \
   --entrypoint bash \
@@ -86,9 +88,9 @@ docker run --rm \
   -v "$VENDOR_DIR:/work/vendor:ro" \
   -v "$OUT_DIR:/work/out" \
   -e DEBIAN_FRONTEND=noninteractive \
-  -e RUSTUP_HOME=/tmp/sbx-rustup \
   -e CARGO_HOME=/tmp/sbx-cargo \
   -e TARGETS_STR="$TARGETS_STR" \
+  -e SNAPCRAFT_TAG="$SNAPCRAFT_TAG" \
   -e HOST_UID="$HOST_UID" \
   -e HOST_GID="$HOST_GID" \
   "$SNAPCRAFT_IMAGE" -euo pipefail -c '
@@ -102,8 +104,19 @@ docker run --rm \
     fi
     apt-get update -qq
 
+    CUR_VER="$(snapcraft --version | awk "{print \$2}")"
+    if [[ "$CUR_VER" != "$SNAPCRAFT_TAG" ]]; then
+      echo "=== Upgrading Snapcraft ($CUR_VER -> $SNAPCRAFT_TAG) ==="
+      apt-get install -y -qq --no-install-recommends python3-pip git ca-certificates >/dev/null
+      python3 -m pip install --break-system-packages --quiet --upgrade \
+        craft-cli craft-parts craft-application craft-providers click
+      python3 -m pip install --break-system-packages --quiet --no-deps --force-reinstall \
+        "git+https://github.com/canonical/snapcraft.git@${SNAPCRAFT_TAG}"
+    fi
+    snapcraft --version
+
     for variant in $TARGETS_STR; do
-      echo "=== Packing core24 snap ($variant) ==="
+      echo "=== Packing core26 snap ($variant) ==="
       work="/tmp/snap-work-$variant"
       rm -rf "$work"
       cp -a /work/src-ro "$work"

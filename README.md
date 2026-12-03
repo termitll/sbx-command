@@ -109,7 +109,7 @@ sudo zypper --no-gpg-checks install ./sbx-command-kde-0.6.1-1.opensuse_leap16.0.
 # Arch Linux (x86_64)
 sudo pacman -U ./sbx-command-kde-0.6.1-1-x86_64.pkg.tar.zst
 
-# Universal Snap (core24, strict confinement)
+# Universal Snap (core26, strict confinement)
 sudo snap install --dangerous ./sbx-command-kde_0.6.1_amd64.snap
 sudo snap connect sbx-command-kde:alsa
 sudo snap connect sbx-command-kde:hardware-observe
@@ -125,7 +125,7 @@ sudo zypper --no-gpg-checks install ./sbx-command-0.6.1-1.opensuse_tumbleweed.x8
 sudo zypper --no-gpg-checks install ./sbx-command-0.6.1-1.opensuse_leap16.0.x86_64.rpm
 sudo pacman -U ./sbx-command-0.6.1-1-x86_64.pkg.tar.zst            # Arch Linux
 
-# Universal Snap (core24, strict confinement)
+# Universal Snap (core26, strict confinement)
 sudo snap install --dangerous ./sbx-command_0.6.1_amd64.snap
 sudo snap connect sbx-command:alsa
 sudo snap connect sbx-command:hardware-observe
@@ -164,7 +164,7 @@ sbx-command-kde --demo-model fxpro --lang system # Simulate Audigy Fx Pro using 
 ./packaging/build-rpm.sh [--kde]                 # Fedora / openSUSE (.rpm)
 ./packaging/build-arch.sh [--kde]                # Arch Linux (.pkg.tar.zst, non-root)
 ./packaging/build-distros-docker.sh [--kde]      # Build Ubuntu 24.04, Debian, Fedora 45, openSUSE & Arch via Docker
-./packaging/build-snap.sh [--gtk|--kde|all]      # Build core24 strict .snap packages via Docker Snapcraft
+./packaging/build-snap.sh [--gtk|--kde|all]      # Build core26 strict .snap packages (Ubuntu 26.04 / snapcraft 9.3.0)
 
 # Or compile KDE Plasma 6 UI directly from source
 cargo test --manifest-path app/Cargo.toml --no-default-features --features kde-ffi
