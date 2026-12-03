@@ -113,6 +113,16 @@ docker run --rm \
       fi
     fi
 
+    # Canonical'\''s snapcraft:9_core26 image ships an unowned patchelf 0.9 binary that overwrites
+    # PT_NOTE bytes (e.g. libLLVM.so.22.1) when adding PT_LOAD segments, causing Mesa libgallium
+    # `build_id_find_nhdr_for_addr` to segfault at GTK4/EGL startup. Replace it with Ubuntu 26.04'\''s patchelf.
+    PATCHELF_VER="$(patchelf --version 2>/dev/null | awk "{print \$2}" || true)"
+    if [[ -z "$PATCHELF_VER" ]] || dpkg --compare-versions "$PATCHELF_VER" lt 0.14; then
+      echo "=== Replacing patchelf (${PATCHELF_VER:-missing}) with Ubuntu 26.04 patchelf ==="
+      apt-get install -y -qq --no-install-recommends patchelf >/dev/null
+    fi
+    patchelf --version
+
     CUR_VER="$(snapcraft --version | awk "{print \$2}")"
     if [[ "$CUR_VER" != "$SNAPCRAFT_TAG" ]]; then
       echo "=== Upgrading Snapcraft ($CUR_VER -> $SNAPCRAFT_TAG) ==="
