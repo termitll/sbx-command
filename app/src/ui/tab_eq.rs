@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! GTK4 Hardware 10-Band Equalizer tab implementation.
 //!
 //! Pairs a custom Cairo frequency response plot with debounced preamp and band

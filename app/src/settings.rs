@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Persistent UI settings (`settings.json`), theme resolution, and locale detection.
 //!
 //! Settings live under `$XDG_CONFIG_HOME/sbx-command/settings.json` (or

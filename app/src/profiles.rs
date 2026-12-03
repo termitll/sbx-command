@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Built-in and user-customized SBX Acoustic Engine + Equalizer profile storage.
 //!
 //! Custom profiles are sanitized and stored atomically with private (`0600`)

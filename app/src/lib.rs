@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Shared core library (`sbx_core`) for Sound Blaster AE-series control.
 //!
 //! This crate houses all hardware-independent domain types, ALSA mixer and

@@ -1,8 +1,9 @@
-# Maintainer: Contributors <termitll@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Maintainer: termitll <termitll@users.noreply.github.com>
 pkgname=sbx-command-kde
-pkgver=0.6.0
+pkgver=0.6.1
 pkgrel=1
-pkgdesc="Sound Blaster Control Center for KDE Plasma 6 (AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2/Pro)"
+pkgdesc="Unofficial SBX Command control center for KDE Plasma 6 (Sound Blaster AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2/Pro)"
 arch=('x86_64')
 url="https://github.com/termitll/sbx-command"
 license=('GPL-2.0-or-later')

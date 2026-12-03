@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 /**
  * @file eq_curve_widget.hpp
  * @brief Custom QPainter 10-band equalizer curve widget for the KDE Plasma 6 UI.

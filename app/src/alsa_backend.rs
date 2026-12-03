@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Hardware ALSA (`HCtl` / `Mixer`) and demo simulation audio backends.
 //!
 //! Translates frontend `ControlOp` commands into ALSA control element writes,

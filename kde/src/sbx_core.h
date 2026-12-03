@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 /**
  * @file sbx_core.h
  * @brief C ABI bridge to the Rust `sbx_core` library (`app/src/ffi.rs`).

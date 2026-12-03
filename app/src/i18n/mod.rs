@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Localization catalog (`i18n`) supporting 13 UI languages matching Sound Blaster Command.
 //!
 //! Western locales live in the `west` submodule and Eastern/Slavic/CJK locales

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 /**
  * @file main.cpp
  * @brief Qt 6 / KDE Plasma 6 desktop and CLI self-check entrypoint (`sbx-command-kde`).
@@ -161,7 +164,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("sbx-command-kde"));
     app.setDesktopFileName(QStringLiteral("sbx-command-kde"));
-    app.setApplicationDisplayName(QStringLiteral("Sound Blaster Command"));
+    app.setApplicationDisplayName(QStringLiteral("SBX Command"));
     app.setWindowIcon(QIcon::fromTheme(
         QStringLiteral("sbx-command-kde"),
         QIcon::fromTheme(QStringLiteral("audio-card"))));

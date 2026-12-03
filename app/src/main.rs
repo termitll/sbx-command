@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! GTK4 desktop entrypoint and CLI self-check runner for `sbx-command`.
 //!
 //! Supports `--card`, `--demo`, `--demo-model`, `--check`, `--lang`, and `--help`

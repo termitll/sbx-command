@@ -1,4 +1,7 @@
-//! GTK4 desktop frontend for Sound Blaster Command (`sbx-command`).
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
+//! GTK4 desktop frontend for SBX Command (`sbx-command`).
 //!
 //! Coordinates the header bar (theme/language selectors, live/demo card badge),
 //! left sidebar navigation `Stack`, persistent output/Direct Mode/Master footer,

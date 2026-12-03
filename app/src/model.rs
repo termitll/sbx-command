@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Core domain model, hardware capability matrix, and ALSA control constants.
 //!
 //! Defines `Ae7State`, `SbxProfile`, `CardModel`, `KernelCapabilities`,

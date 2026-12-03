@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Diagnostic log report bundle collector with timeout protection and PII redaction.
 //!
 //! Produces a self-contained plain-text snapshot containing application metadata,
@@ -188,7 +191,7 @@ pub fn collect_log_report(
     let mut out = String::with_capacity(8192);
 
     let _ = writeln!(out, "================================================================");
-    let _ = writeln!(out, " Sound Blaster Command Diagnostic Log Bundle");
+    let _ = writeln!(out, " SBX Command Diagnostic Log Bundle");
     let _ = writeln!(out, "================================================================");
     let _ = writeln!(out, "App Version   : {APP_VERSION}");
     let _ = writeln!(out, "Repository    : {APP_REPO_URL}");

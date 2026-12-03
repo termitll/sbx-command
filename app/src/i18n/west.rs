@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Western European and Americas localization string tables (`En`, `De`, `Es`, `Fr`,
 //! `It`, `Nl`, `PtBr`). Each `Text` constant is indexed by [`crate::i18n::text`].
 
@@ -5,7 +8,7 @@ use super::Text;
 
 /// English (`en`) UI string catalog.
 pub const EN: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Linux Control Center",
     status_ready: "Ready",
     status_applied: "Applied to hardware",
@@ -43,7 +46,7 @@ pub const EN: Text = Text {
     sbx_desc: "Hardware Sound Core3D DSP suite: Surround, Crystalizer, X-Bass, Smart Volume, and Dialog+",
     sbx_engine_toggle: "Acoustic Engine",
     sbx_profiles: "SBX Profiles",
-    sbx_profile_placeholder: "Custom profile name (e.g. Valorant)...",
+    sbx_profile_placeholder: "Custom profile name (e.g. FPS)...",
     sbx_save_profile: "Save Profile",
     sbx_profile_active: "Profile active",
     sbx_no_hw_banner: "Realtek HDA / USB Audigy Fx cards do not contain a Sound Core3D DSP chip: SBX effects run only as Windows APOs. Use Playback / Recording / Mixer below for hardware controls, or EasyEffects for software DSP on PipeWire.",
@@ -194,7 +197,7 @@ pub const EN: Text = Text {
 };
 
 pub const DE: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Linux-Steuerzentrale",
     status_ready: "Bereit",
     status_applied: "Auf Hardware angewendet",
@@ -232,7 +235,7 @@ pub const DE: Text = Text {
     sbx_desc: "Hardware Sound Core3D DSP-Suite: Surround, Crystalizer, X-Bass, Smart Volume und Dialog+",
     sbx_engine_toggle: "Acoustic Engine",
     sbx_profiles: "SBX-Profile",
-    sbx_profile_placeholder: "Eigener Profilname (z. B. Valorant)...",
+    sbx_profile_placeholder: "Eigener Profilname (z. B. FPS)...",
     sbx_save_profile: "Profil speichern",
     sbx_profile_active: "Profil aktiv",
     sbx_no_hw_banner: "Realtek HDA / USB Audigy Fx besitzen keinen Sound Core3D DSP-Chip (unter Windows laufen SBX-Effekte per Software-APO). Nutzen Sie Wiedergabe / Aufnahme / Mixer für Hardware-Regler oder EasyEffects unter PipeWire.",
@@ -380,7 +383,7 @@ pub const DE: Text = Text {
 };
 
 pub const ES: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Centro de control Linux",
     status_ready: "Listo",
     status_applied: "Aplicado al hardware",
@@ -566,7 +569,7 @@ pub const ES: Text = Text {
 };
 
 pub const FR: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Panneau de contrôle Linux",
     status_ready: "Prêt",
     status_applied: "Appliqué au matériel",
@@ -752,7 +755,7 @@ pub const FR: Text = Text {
 };
 
 pub const IT: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Centro di controllo Linux",
     status_ready: "Pronto",
     status_applied: "Applicato all'hardware",
@@ -938,7 +941,7 @@ pub const IT: Text = Text {
 };
 
 pub const NL: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Linux-bedieningspaneel",
     status_ready: "Gereed",
     status_applied: "Toegepast op hardware",
@@ -1124,7 +1127,7 @@ pub const NL: Text = Text {
 };
 
 pub const PT_BR: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Central de Controle Linux",
     status_ready: "Pronto",
     status_applied: "Aplicado ao hardware",

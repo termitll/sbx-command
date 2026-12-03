@@ -1,9 +1,9 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Sound Blaster Command
+Name=SBX Command
 GenericName=Audio DSP & Mixer Control
-Comment=Control Sound Blaster AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2, and Audigy Fx Pro on Linux
+Comment=Unofficial control center for Sound Blaster AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2, and Audigy Fx Pro on Linux
 Exec=/usr/bin/sbx-command
 Icon=sbx-command
 Terminal=false

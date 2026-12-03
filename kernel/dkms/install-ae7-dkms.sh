@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026 termitll
 set -euo pipefail
 
 # ==============================================================================
@@ -122,7 +124,7 @@ fi
 # Ensure EQ Band0..9 tuning controls are enabled even on <= 6.16 kernels (upstream commented out until 6.17).
 sed -i 's|^/\*[[:space:]]*#define ENABLE_TUNING_CONTROLS[[:space:]]*\*/|#define ENABLE_TUNING_CONTROLS|' "$TMP_STAGE/codecs/ca0132.c"
 
-echo "[i] Applying Sound Blaster Command extension patch (strict --fuzz=0)..."
+echo "[i] Applying SBX Command ca0132 extension patch (strict --fuzz=0)..."
 if ! (cd "$TMP_STAGE/codecs" && patch -p4 --fuzz=0 < "$PATCH_FILE"); then
   echo "[ERROR] Clean patch failed on $KTAG; refusing unsafe fuzzing so kernel structures cannot be corrupted." >&2
   exit 1

@@ -1,8 +1,9 @@
-# Maintainer: Contributors <termitll@users.noreply.github.com>
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Maintainer: termitll <termitll@users.noreply.github.com>
 pkgname=sbx-command
-pkgver=0.6.0
+pkgver=0.6.1
 pkgrel=1
-pkgdesc="Sound Blaster Control Center for Linux (AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2/Pro)"
+pkgdesc="Unofficial SBX Command control center for Sound Blaster cards (AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2/Pro)"
 arch=('x86_64')
 url="https://github.com/termitll/sbx-command"
 license=('GPL-2.0-or-later')
@@ -81,5 +82,7 @@ package() {
   install -m 0755 kernel/dkms/install-ae7-dkms.sh "$pkgdir/usr/share/sbx-command/kernel/dkms/install-ae7-dkms.sh"
   ln -s ../share/sbx-command/kernel/dkms/install-ae7-dkms.sh "$pkgdir/usr/bin/sbx-install-dkms"
 
+  install -d -m 0755 "$pkgdir/usr/share/licenses/$pkgname"
+  install -m 0644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -m 0644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
 }

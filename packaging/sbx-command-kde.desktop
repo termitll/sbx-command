@@ -1,9 +1,9 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Sound Blaster Command (KDE)
+Name=SBX Command (KDE)
 GenericName=Audio DSP & Mixer Control (KDE Plasma 6)
-Comment=Control Sound Blaster AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2, and Audigy Fx Pro on KDE Plasma 6
+Comment=Unofficial control center for Sound Blaster AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2, and Audigy Fx Pro on KDE Plasma 6
 Exec=/usr/bin/sbx-command-kde
 Icon=sbx-command-kde
 Terminal=false

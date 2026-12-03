@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 /**
  * @file main_window.cpp
  * @brief Qt 6 / KDE Plasma 6 UI implementation, theming, localization, and sync logic.
@@ -1309,7 +1312,7 @@ QWidget* MainWindow::buildAboutTab() {
     root->setSpacing(12);
 
     const QJsonObject appInfo = CoreBridge::appInfo();
-    const QString version = appInfo.value(QStringLiteral("version")).toString(QStringLiteral("0.6.0"));
+    const QString version = appInfo.value(QStringLiteral("version")).toString(QStringLiteral("0.6.1"));
     const QString repoUrl = appInfo.value(QStringLiteral("repo_url"))
                                 .toString(QStringLiteral("https://github.com/termitll/sbx-command"));
 

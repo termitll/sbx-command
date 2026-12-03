@@ -1,5 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 termitll
+
 cmake_minimum_required(VERSION 3.20)
-project(sbx-command-kde VERSION 0.6.0 LANGUAGES CXX)
+project(sbx-command-kde VERSION 0.6.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

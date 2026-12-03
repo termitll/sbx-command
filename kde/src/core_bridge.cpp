@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 /**
  * @file core_bridge.cpp
  * @brief Implementation of the Qt 6 JSON/FFI wrapper (`CoreBridge`).

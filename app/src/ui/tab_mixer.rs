@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! GTK4 Analog Mixer, System Diagnostics, and Raw ALSA Control Inspector tab.
 
 use std::cell::RefCell;

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! C ABI bridge between the Rust `sbx_core` backend and the KDE Plasma 6 / Qt 6 frontend (`kde/src/sbx_core.h`).
 //!
 //! Ownership contract:

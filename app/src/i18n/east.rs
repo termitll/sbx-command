@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Eastern European and East Asian localization string tables (`Ru`, `Pl`, `Ja`,
 //! `Ko`, `ZhCn`, `ZhTw`). Each `Text` constant is indexed by [`crate::i18n::text`].
 
@@ -5,7 +8,7 @@ use super::Text;
 
 /// Russian (`ru`) UI string catalog.
 pub const RU: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Панель управления для Linux",
     status_ready: "Готово",
     status_applied: "Применено к карте",
@@ -43,7 +46,7 @@ pub const RU: Text = Text {
     sbx_desc: "Аппаратный DSP-движок Sound Core3D: объём, Crystalizer, X-Bass, Smart Volume и Dialog+",
     sbx_engine_toggle: "Движок SBX",
     sbx_profiles: "Профили SBX",
-    sbx_profile_placeholder: "Имя своего профиля (напр. Valorant)...",
+    sbx_profile_placeholder: "Имя своего профиля (напр. FPS)...",
     sbx_save_profile: "Сохранить профиль",
     sbx_profile_active: "Профиль применён",
     sbx_no_hw_banner: "На картах Realtek HDA / USB Audigy Fx нет аппаратного DSP Sound Core3D (в Windows эффекты SBX работают программно). Вкладки Воспроизведение / Запись / Микшер управляют картой напрямую, а для программных эффектов в Linux используйте EasyEffects.",
@@ -191,7 +194,7 @@ pub const RU: Text = Text {
 };
 
 pub const PL: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Centrum sterowania Linux",
     status_ready: "Gotowe",
     status_applied: "Zastosowano do sprzętu",
@@ -377,7 +380,7 @@ pub const PL: Text = Text {
 };
 
 pub const JA: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Linux コントロールセンター",
     status_ready: "準備完了",
     status_applied: "ハードウェアに適用済み",
@@ -563,7 +566,7 @@ pub const JA: Text = Text {
 };
 
 pub const KO: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Linux 제어 센터",
     status_ready: "준비됨",
     status_applied: "하드웨어에 적용됨",
@@ -749,7 +752,7 @@ pub const KO: Text = Text {
 };
 
 pub const ZH_CN: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Linux 控制中心",
     status_ready: "就绪",
     status_applied: "已应用到硬件",
@@ -935,7 +938,7 @@ pub const ZH_CN: Text = Text {
 };
 
 pub const ZH_TW: Text = Text {
-    app_title: "Sound Blaster Command",
+    app_title: "SBX Command",
     app_subtitle: "Linux 控制中心",
     status_ready: "就緒",
     status_applied: "已套用至硬體",

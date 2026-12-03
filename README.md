@@ -95,28 +95,28 @@ Download prebuilt packages for **Ubuntu 26.04 / 24.04 LTS**, **Debian 13 (`trixi
 ```bash
 # --- KDE Plasma 6 (Qt 6, zero GTK dependencies) ---
 # Ubuntu 26.04 / 24.04 LTS / Debian 13 Trixie (amd64)
-sudo apt install ./sbx-command-kde_0.6.0-1+ubuntu26.04_amd64.deb
-sudo apt install ./sbx-command-kde_0.6.0-1+ubuntu24.04_amd64.deb
-sudo apt install ./sbx-command-kde_0.6.0-1+debian13_amd64.deb
+sudo apt install ./sbx-command-kde_0.6.1-1+ubuntu26.04_amd64.deb
+sudo apt install ./sbx-command-kde_0.6.1-1+ubuntu24.04_amd64.deb
+sudo apt install ./sbx-command-kde_0.6.1-1+debian13_amd64.deb
 
 # Fedora 45 (x86_64)
-sudo dnf install ./sbx-command-kde-0.6.0-1.fc45.x86_64.rpm
+sudo dnf install ./sbx-command-kde-0.6.1-1.fc45.x86_64.rpm
 
 # openSUSE Tumbleweed / Leap 16.0 (x86_64)
-sudo zypper --no-gpg-checks install ./sbx-command-kde-0.6.0-1.opensuse_tumbleweed.x86_64.rpm
-sudo zypper --no-gpg-checks install ./sbx-command-kde-0.6.0-1.opensuse_leap16.0.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.6.1-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-kde-0.6.1-1.opensuse_leap16.0.x86_64.rpm
 
 # Arch Linux (x86_64)
-sudo pacman -U ./sbx-command-kde-0.6.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./sbx-command-kde-0.6.1-1-x86_64.pkg.tar.zst
 
 # --- GTK4 Edition (sbx-command) ---
-sudo apt install ./sbx-command_0.6.0-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
-sudo apt install ./sbx-command_0.6.0-1+ubuntu24.04_amd64.deb       # Ubuntu 24.04 LTS
-sudo apt install ./sbx-command_0.6.0-1+debian13_amd64.deb          # Debian 13
-sudo dnf install ./sbx-command-0.6.0-1.fc45.x86_64.rpm             # Fedora 45
-sudo zypper --no-gpg-checks install ./sbx-command-0.6.0-1.opensuse_tumbleweed.x86_64.rpm
-sudo zypper --no-gpg-checks install ./sbx-command-0.6.0-1.opensuse_leap16.0.x86_64.rpm
-sudo pacman -U ./sbx-command-0.6.0-1-x86_64.pkg.tar.zst            # Arch Linux
+sudo apt install ./sbx-command_0.6.1-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
+sudo apt install ./sbx-command_0.6.1-1+ubuntu24.04_amd64.deb       # Ubuntu 24.04 LTS
+sudo apt install ./sbx-command_0.6.1-1+debian13_amd64.deb          # Debian 13
+sudo dnf install ./sbx-command-0.6.1-1.fc45.x86_64.rpm             # Fedora 45
+sudo zypper --no-gpg-checks install ./sbx-command-0.6.1-1.opensuse_tumbleweed.x86_64.rpm
+sudo zypper --no-gpg-checks install ./sbx-command-0.6.1-1.opensuse_leap16.0.x86_64.rpm
+sudo pacman -U ./sbx-command-0.6.1-1-x86_64.pkg.tar.zst            # Arch Linux
 ```
 
 After installation:
@@ -168,8 +168,8 @@ cmake --build kde/build -j"$(nproc)"
 - `packaging/` — shared tree stager (`stage-tree.sh`), `.deb` (`build-deb.sh`), `.rpm` (`rpm/sbx-command*.spec`, `build-rpm.sh`), Arch (`arch/`, `arch-kde/`, `build-arch.sh`), Docker multi-distro builder (`build-distros-docker.sh`), desktop entries, and SVG icon
 
 ## License
-GPL-2.0-or-later
+[GPL-2.0-or-later](LICENSE) — kernel patch and DKMS module files under `kernel/` are licensed under `GPL-2.0` for Linux kernel compatibility.
 
 ---
 
-**Disclaimer:** This is an independent, unofficial open-source project and is not affiliated with, endorsed by, or sponsored by Creative Technology Ltd. Sound Blaster is a registered trademark of Creative Technology Ltd.
+**Disclaimer:** This is an independent, unofficial open-source project (`SBX Command`) and is not affiliated with, endorsed by, or sponsored by Creative Technology Ltd. Sound Blaster is a registered trademark of Creative Technology Ltd. All other trademarks are the property of their respective owners.

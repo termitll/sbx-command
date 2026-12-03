@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 termitll
 set -euo pipefail
 
 # ==============================================================================
@@ -55,7 +57,7 @@ case "$VARIANT" in
     ;;
 esac
 
-PKG_VER="0.6.0"
+PKG_VER="0.6.1"
 PKG_REV="1"
 DISTRO_TAG=""
 if [[ -r /etc/os-release ]]; then
@@ -110,8 +112,14 @@ Upstream-Name: $PKG_NAME
 Source: https://github.com/termitll/sbx-command
 
 Files: *
-Copyright: 2026 Contributors
+Copyright: 2026 termitll
 License: GPL-2.0-or-later
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in '/usr/share/common-licenses/GPL-2'.
+
+Files: usr/share/$PKG_NAME/kernel/*
+Copyright: 2026 termitll
+License: GPL-2.0
  On Debian systems, the complete text of the GNU General Public License
  version 2 can be found in '/usr/share/common-licenses/GPL-2'.
 EOF
@@ -122,7 +130,7 @@ cat > "$STAGE/debian/control" <<EOF
 Source: $PKG_NAME
 Section: sound
 Priority: optional
-Maintainer: Local User <ter@localhost>
+Maintainer: termitll <termitll@users.noreply.github.com>
 
 Package: $PKG_NAME
 Architecture: $ARCH
@@ -133,10 +141,10 @@ INSTALLED_KB="$(du -sk "$ROOT" | awk '{print $1}')"
 
 echo "[4/5] Writing DEBIAN metadata..."
 if [[ "$VARIANT" == "kde" ]]; then
-  TOOLKIT_DESC="Native Rust Core + Qt 6 (KDE Plasma 6 Breeze) + ALSA control center"
+  TOOLKIT_DESC="Unofficial native Rust Core + Qt 6 (KDE Plasma 6 Breeze) + ALSA control center"
   EXTRA_REC=", breeze | qt6-qpa-plugins"
 else
-  TOOLKIT_DESC="Native Rust + GTK4 + ALSA control center"
+  TOOLKIT_DESC="Unofficial native Rust + GTK4 + ALSA control center"
   EXTRA_REC=""
 fi
 
@@ -146,14 +154,14 @@ Version: ${FULL_VER}
 Section: sound
 Priority: optional
 Architecture: $ARCH
-Maintainer: Local User <ter@localhost>
+Maintainer: termitll <termitll@users.noreply.github.com>
 Installed-Size: $INSTALLED_KB
 Depends: ${SHLIBS_DEP}, alsa-utils, pciutils
 Recommends: dkms, build-essential, curl, patch, linux-firmware | firmware-misc-nonfree${EXTRA_REC}
-Description: Sound Blaster Linux Command Control Center ($VARIANT)
- $TOOLKIT_DESC replicating Sound Blaster Command
- for Creative Sound Blaster AE-7, AE-9, AE-5 / AE-5 Plus / Pure Edition,
- Sound Blaster Z / Z SE, Audigy Fx V2, and Audigy Fx Pro on Debian and Ubuntu.
+Description: Unofficial SBX Command Control Center ($VARIANT)
+ $TOOLKIT_DESC for Creative Sound Blaster
+ AE-7, AE-9, AE-5 / AE-5 Plus / Pure Edition, Sound Blaster Z / Z SE,
+ Audigy Fx V2, and Audigy Fx Pro on Debian and Ubuntu.
  Includes SBX Acoustic Engine, 10-band EQ + Preamp, Headphone Gain,
  SABRE DAC Filters, AE-5 RGB LED Strip, Direct Mode, CrystalVoice,
  AE-9 DSP overlay extractor, PipeWire/WirePlumber fix, and optional DKMS patches.

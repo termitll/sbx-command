@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Read-only system health diagnostics for Sound Blaster hardware and Linux audio stack.
 //!
 //! Inspects `/proc/version`, DSP firmware blobs (`ctefx*.bin`), AE-9 DSP overlay,

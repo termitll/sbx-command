@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! Custom Cairo equalizer response curve renderer for the GTK4 Equalizer tab.
 
 use std::cell::RefCell;

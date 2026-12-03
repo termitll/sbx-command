@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! GTK4 "About & Log Collector" tab implementation.
 //!
 //! Displays version/license/repository links and runs asynchronous diagnostic

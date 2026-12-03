@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 /**
  * @file main_window.hpp
  * @brief Primary Qt 6 / KDE Plasma 6 control center window for Sound Blaster hardware.

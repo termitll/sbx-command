@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 termitll
 set -euo pipefail
 
 # ==============================================================================
@@ -47,7 +49,7 @@ else
   SPEC_FILE="$REPO_DIR/packaging/rpm/sbx-command.spec"
 fi
 
-PKG_VER="0.6.0"
+PKG_VER="0.6.1"
 OUT_DIR="$REPO_DIR/dist"
 
 DISTRO_TAG="${DISTRO_TAG:-}"
@@ -83,6 +85,7 @@ cp -a \
   "$REPO_DIR/packaging" \
   "$REPO_DIR/scripts" \
   "$REPO_DIR/README.md" \
+  "$REPO_DIR/LICENSE" \
   "$SRC_STAGE/"
 rm -rf "$SRC_STAGE/app/target" "$SRC_STAGE/kde/build"
 

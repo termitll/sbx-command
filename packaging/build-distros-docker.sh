@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 termitll
 set -euo pipefail
 
 # ==============================================================================
@@ -69,7 +71,7 @@ mkdir -p "$SRC_COPY"
 tar -C "$REPO_DIR" \
   --exclude=app/target \
   --exclude=kde/build \
-  -cf - app configs kde kernel packaging scripts README.md \
+  -cf - app configs kde kernel packaging scripts README.md LICENSE \
   | tar -C "$SRC_COPY" -xf -
 
 chmod +x \

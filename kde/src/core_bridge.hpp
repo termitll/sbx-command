@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 /**
  * @file core_bridge.hpp
  * @brief Qt 6 RAII wrapper around the Rust `sbx_core` C FFI bridge.

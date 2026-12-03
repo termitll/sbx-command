@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 termitll
+
 //! GTK4 Playback, Output Routing, DAC Filter, AE-5 LED Strip, and Speaker Calibration tab.
 
 use std::cell::RefCell;

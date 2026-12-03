@@ -1,9 +1,9 @@
 %global debug_package %{nil}
 
 Name:           sbx-command-kde
-Version:        0.6.0
+Version:        0.6.1
 Release:        1%{?distro_tag}%{!?distro_tag:%{?dist}}
-Summary:        Sound Blaster Control Center for KDE Plasma 6 (Qt 6 + ALSA)
+Summary:        Unofficial SBX Command Control Center for KDE Plasma 6 (Qt 6 + ALSA)
 
 License:        GPL-2.0-or-later
 URL:            https://github.com/termitll/sbx-command
@@ -26,8 +26,8 @@ Recommends:     dkms gcc make curl patch linux-firmware plasma-breeze
 %endif
 
 %description
-Native Rust Core + Qt 6 (KDE Plasma 6 Breeze) + ALSA control center replicating
-Sound Blaster Command for Creative Sound Blaster AE-7, AE-9 / AE-9 PE
+Unofficial native Rust Core + Qt 6 (KDE Plasma 6 Breeze) + ALSA control center
+(SBX Command) for Creative Sound Blaster AE-7, AE-9 / AE-9 PE
 (via verzic/sb-ae9), AE-5 / AE-5 Plus / Pure Edition, Sound Blaster Z / Z SE,
 Audigy Fx V2, and Audigy Fx Pro on Linux, with zero GTK runtime dependencies.
 Includes SBX Acoustic Engine, 10-band EQ + Preamp, Headphone Gain,
@@ -74,6 +74,7 @@ for cache_cmd in gtk4-update-icon-cache gtk-update-icon-cache; do
 done
 
 %files
+%license LICENSE
 %doc README.md
 %{_bindir}/sbx-command-kde
 %{_bindir}/sbx-kde-diagnose
@@ -90,6 +91,10 @@ done
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/52-ae7-kde.conf
 
 %changelog
+* Thu Dec 03 2026 termitll <termitll@users.noreply.github.com> - 0.6.1-1
+- Add root LICENSE (GPL-2.0), SPDX/Copyright headers across all sources, and package %license installation
+- Rename visible app title to SBX Command across all 13 locales and .desktop entries
+- Replace Valorant placeholder with neutral FPS label
 * Tue Dec 01 2026 Contributors <termitll@users.noreply.github.com> - 0.6.0-1
 - Fix hardware CA0132 equalizer DSP/cache activation and match GTK4 DropDown stability
 - Add About tab with version & GitHub link and async redacted Diagnostic Log Collector

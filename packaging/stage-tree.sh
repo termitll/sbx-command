@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 termitll
 set -euo pipefail
 
 # ==============================================================================
@@ -120,6 +122,7 @@ ln -sf "../share/$PKG_NAME/kernel/dkms/install-ae7-dkms.sh" \
   "$ROOT/usr/bin/${CMD_PREFIX}-install-dkms"
 
 if [[ "$INCLUDE_DOC" -eq 1 ]]; then
-  install -d -m 0755 "$ROOT/usr/share/doc/$PKG_NAME"
+  install -d -m 0755 "$ROOT/usr/share/doc/$PKG_NAME" "$ROOT/usr/share/licenses/$PKG_NAME"
   install -m 0644 "$REPO_DIR/README.md" "$ROOT/usr/share/doc/$PKG_NAME/README.md"
+  install -m 0644 "$REPO_DIR/LICENSE" "$ROOT/usr/share/licenses/$PKG_NAME/LICENSE"
 fi
