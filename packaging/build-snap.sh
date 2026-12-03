@@ -5,7 +5,7 @@ set -euo pipefail
 
 # ==============================================================================
 # build-snap.sh
-# Builds Ubuntu 26.04 LTS (core26) strict `.snap` packages for `sbx-command`
+# Builds Ubuntu 26.04 LTS (core26) classic `.snap` packages for `sbx-command`
 # (GTK4) and/or `sbx-command-kde` (Qt 6 / KDE Plasma 6) inside a single
 # ephemeral `ghcr.io/canonical/snapcraft:9_core26` container upgraded to
 # `snapcraft 9.3.0` using vendored Cargo crates.
@@ -102,7 +102,16 @@ docker run --rm \
         sed -i "s|http://archive.ubuntu.com/ubuntu|http://mirror.yandex.ru/ubuntu|g" /etc/apt/sources.list.d/ubuntu.sources
       fi
     fi
-    apt-get update -qq
+    if ! apt-get update -qq 2>/tmp/apt.err; then
+      if grep -q "is not valid yet" /tmp/apt.err && ! grep -qvE "^(W:|E:|Err:|Get:|Hit:|Sub-process|Reading)" /tmp/apt.err; then
+        echo "[!] Host clock lags Ubuntu InRelease timestamp; enabling Acquire::Check-Date=false while keeping OpenPGP/SHA-256 verification..."
+        echo '\''Acquire::Check-Date "false";'\'' > /etc/apt/apt.conf.d/99clock-skew
+        apt-get update -qq
+      else
+        cat /tmp/apt.err >&2
+        exit 1
+      fi
+    fi
 
     CUR_VER="$(snapcraft --version | awk "{print \$2}")"
     if [[ "$CUR_VER" != "$SNAPCRAFT_TAG" ]]; then

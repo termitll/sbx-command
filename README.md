@@ -109,12 +109,8 @@ sudo zypper --no-gpg-checks install ./sbx-command-kde-0.6.1-1.opensuse_leap16.0.
 # Arch Linux (x86_64)
 sudo pacman -U ./sbx-command-kde-0.6.1-1-x86_64.pkg.tar.zst
 
-# Universal Snap (core26, strict confinement)
-sudo snap install --dangerous ./sbx-command-kde_0.6.1_amd64.snap
-sudo snap connect sbx-command-kde:alsa
-sudo snap connect sbx-command-kde:hardware-observe
-sudo snap connect sbx-command-kde:system-observe
-sudo snap connect sbx-command-kde:log-observe
+# Universal Snap (core26, classic confinement — direct hardware & host access)
+sudo snap install --classic --dangerous ./sbx-command-kde_0.6.1_amd64.snap
 
 # --- GTK4 Edition (sbx-command) ---
 sudo apt install ./sbx-command_0.6.1-1+ubuntu26.04_amd64.deb       # Ubuntu 26.04
@@ -125,15 +121,11 @@ sudo zypper --no-gpg-checks install ./sbx-command-0.6.1-1.opensuse_tumbleweed.x8
 sudo zypper --no-gpg-checks install ./sbx-command-0.6.1-1.opensuse_leap16.0.x86_64.rpm
 sudo pacman -U ./sbx-command-0.6.1-1-x86_64.pkg.tar.zst            # Arch Linux
 
-# Universal Snap (core26, strict confinement)
-sudo snap install --dangerous ./sbx-command_0.6.1_amd64.snap
-sudo snap connect sbx-command:alsa
-sudo snap connect sbx-command:hardware-observe
-sudo snap connect sbx-command:system-observe
-sudo snap connect sbx-command:log-observe
+# Universal Snap (core26, classic confinement — direct hardware & host access)
+sudo snap install --classic --dangerous ./sbx-command_0.6.1_amd64.snap
 ```
 
-> **Snap note:** `strict` snaps expose `diagnose`, `fix-sound`, and `extract-ae9` as `sbx-command.<cmd>` / `sbx-command-kde.<cmd>`. Kernel DKMS (`sbx-install-dkms`) and `/etc/wireplumber` system rules still require running on the host outside Snap confinement.
+> **Snap note:** `classic` snaps expose helper commands as `sbx-command.<cmd>` / `sbx-command-kde.<cmd>` (`diagnose`, `fix-sound`, `extract-ae9`, and `sudo sbx-command.install-dkms`) with direct access to ALSA devices, host WirePlumber configs, and kernel DKMS.
 
 After installation:
 ```bash
@@ -164,7 +156,7 @@ sbx-command-kde --demo-model fxpro --lang system # Simulate Audigy Fx Pro using 
 ./packaging/build-rpm.sh [--kde]                 # Fedora / openSUSE (.rpm)
 ./packaging/build-arch.sh [--kde]                # Arch Linux (.pkg.tar.zst, non-root)
 ./packaging/build-distros-docker.sh [--kde]      # Build Ubuntu 24.04, Debian, Fedora 45, openSUSE & Arch via Docker
-./packaging/build-snap.sh [--gtk|--kde|all]      # Build core26 strict .snap packages (Ubuntu 26.04 / snapcraft 9.3.0)
+./packaging/build-snap.sh [--gtk|--kde|all]      # Build core26 classic .snap packages (Ubuntu 26.04 / snapcraft 9.3.0)
 
 # Or compile KDE Plasma 6 UI directly from source
 cargo test --manifest-path app/Cargo.toml --no-default-features --features kde-ffi

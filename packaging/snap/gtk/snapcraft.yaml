@@ -12,78 +12,36 @@ description: |
 
   Includes SBX Acoustic Engine, 10-band hardware EQ + Preamp, Headphone Gain,
   ESS SABRE DAC filters, AE-5 RGB LED Strip, Direct Mode, CrystalVoice,
-  hardware diagnostics, and AE-9 DSP overlay extraction helpers.
-
-  Note on strict confinement: raw ALSA and diagnostic interfaces (`alsa`,
-  `hardware-observe`, `system-observe`, `log-observe`) may require manual
-  `snap connect` depending on your distribution. Kernel DKMS installation and
-  system-wide `/etc/wireplumber` edits must still be performed on the host.
+  hardware diagnostics, WirePlumber integration, AE-9 DSP overlay extractor,
+  and CA0132 DKMS kernel driver installer (`classic` confinement).
 license: GPL-2.0-or-later
 contact: https://github.com/termitll/sbx-command/issues
 website: https://github.com/termitll/sbx-command
 source-code: https://github.com/termitll/sbx-command
 issues: https://github.com/termitll/sbx-command/issues
 grade: stable
-confinement: strict
+confinement: classic
 icon: packaging/sbx-command.svg
-
-layout:
-  /usr/share/sbx-command:
-    bind: $SNAP/usr/share/sbx-command
-  /usr/share/alsa:
-    bind: $SNAP/usr/share/alsa
-  /usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/alsa-lib:
-    bind: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/alsa-lib
-  /usr/share/misc:
-    bind: $SNAP/usr/share/misc
-  /etc/fonts:
-    bind: $SNAP/etc/fonts
-  /usr/share/fonts:
-    bind: $SNAP/usr/share/fonts
-  /usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/gdk-pixbuf-2.0:
-    bind: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/gdk-pixbuf-2.0
 
 apps:
   sbx-command:
     command: bin/sbx-snap-launch usr/bin/sbx-command
     desktop: usr/share/applications/sbx-command.desktop
-    plugs:
-      - desktop
-      - desktop-legacy
-      - wayland
-      - x11
-      - opengl
-      - gsettings
-      - alsa
-      - audio-playback
-      - hardware-observe
-      - system-observe
-      - log-observe
-      - home
   diagnose:
     command: bin/sbx-snap-launch usr/bin/sbx-diagnose
-    plugs:
-      - alsa
-      - hardware-observe
-      - system-observe
-      - log-observe
-      - home
   fix-sound:
     command: bin/sbx-snap-launch usr/bin/sbx-fix-sound
-    plugs:
-      - alsa
-      - audio-playback
-      - hardware-observe
-      - home
   extract-ae9:
     command: bin/sbx-snap-launch usr/bin/sbx-extract-ae9
-    plugs:
-      - home
+  install-dkms:
+    command: bin/sbx-snap-launch usr/bin/sbx-install-dkms
 
 parts:
   sbx-command:
     plugin: nil
     source: .
+    build-attributes:
+      - enable-patchelf
     build-packages:
       - build-essential
       - pkg-config
@@ -91,8 +49,6 @@ parts:
       - libgtk-4-dev
       - rustc
       - cargo
-      - libglib2.0-bin
-      - libgdk-pixbuf2.0-bin
     stage-packages:
       - libgtk-4-1
       - librsvg2-common
@@ -130,10 +86,17 @@ parts:
         -e 's|^Exec=/usr/bin/|Exec=|' \
         -e 's|^Icon=.*|Icon=${SNAP}/usr/share/icons/hicolor/scalable/apps/sbx-command.svg|' \
         "$CRAFT_PART_INSTALL/usr/share/applications/sbx-command.desktop"
+
+  # Kept in a separate `after:` part so `enable-patchelf` still runs on `sbx-command`.
+  gtk-runtime-cache:
+    after:
+      - sbx-command
+    plugin: nil
+    build-packages:
+      - libglib2.0-bin
+      - libgdk-pixbuf2.0-bin
     override-prime: |
       set -euo pipefail
-      export PATH="$PATH:/usr/libexec/snapcraft"
-      craftctl default
       if [[ -d "$CRAFT_PRIME/usr/share/glib-2.0/schemas" ]]; then
         glib-compile-schemas "$CRAFT_PRIME/usr/share/glib-2.0/schemas"
       fi
@@ -141,6 +104,6 @@ parts:
       LOADER_DIR="$CRAFT_PRIME/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/gdk-pixbuf-2.0/2.10.0/loaders"
       if [[ -x "$QUERY_BIN" && -d "$LOADER_DIR" ]]; then
         GDK_PIXBUF_MODULEDIR="$LOADER_DIR" "$QUERY_BIN" \
-          | sed "s|$CRAFT_PRIME||g" \
-          > "$CRAFT_PRIME/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/gdk-pixbuf-2.0/2.10.0/loaders.cache"
+          | sed "s|$CRAFT_PRIME|__SNAP__|g" \
+          > "$CRAFT_PRIME/usr/lib/${CRAFT_ARCH_TRIPLET_BUILD_FOR}/gdk-pixbuf-2.0/2.10.0/loaders.cache.in"
       fi

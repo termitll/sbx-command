@@ -12,76 +12,36 @@ description: |
 
   Includes SBX Acoustic Engine, 10-band hardware EQ + interactive curve, Preamp,
   Headphone Gain, ESS SABRE DAC filters, AE-5 RGB LED Strip, Direct Mode,
-  CrystalVoice, hardware diagnostics, and AE-9 DSP overlay extraction helpers.
-
-  Note on strict confinement: raw ALSA and diagnostic interfaces (`alsa`,
-  `hardware-observe`, `system-observe`, `log-observe`) may require manual
-  `snap connect` depending on your distribution. Kernel DKMS installation and
-  system-wide `/etc/wireplumber` edits must still be performed on the host.
+  CrystalVoice, hardware diagnostics, WirePlumber integration, AE-9 DSP overlay
+  extractor, and CA0132 DKMS kernel driver installer (`classic` confinement).
 license: GPL-2.0-or-later
 contact: https://github.com/termitll/sbx-command/issues
 website: https://github.com/termitll/sbx-command
 source-code: https://github.com/termitll/sbx-command
 issues: https://github.com/termitll/sbx-command/issues
 grade: stable
-confinement: strict
+confinement: classic
 icon: packaging/sbx-command.svg
-
-layout:
-  /usr/share/sbx-command-kde:
-    bind: $SNAP/usr/share/sbx-command-kde
-  /usr/share/alsa:
-    bind: $SNAP/usr/share/alsa
-  /usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/alsa-lib:
-    bind: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR/alsa-lib
-  /usr/share/misc:
-    bind: $SNAP/usr/share/misc
-  /etc/fonts:
-    bind: $SNAP/etc/fonts
-  /usr/share/fonts:
-    bind: $SNAP/usr/share/fonts
 
 apps:
   sbx-command-kde:
     command: bin/sbx-snap-launch usr/bin/sbx-command-kde
     desktop: usr/share/applications/sbx-command-kde.desktop
-    plugs:
-      - desktop
-      - desktop-legacy
-      - wayland
-      - x11
-      - opengl
-      - gsettings
-      - alsa
-      - audio-playback
-      - hardware-observe
-      - system-observe
-      - log-observe
-      - home
   diagnose:
     command: bin/sbx-snap-launch usr/bin/sbx-kde-diagnose
-    plugs:
-      - alsa
-      - hardware-observe
-      - system-observe
-      - log-observe
-      - home
   fix-sound:
     command: bin/sbx-snap-launch usr/bin/sbx-kde-fix-sound
-    plugs:
-      - alsa
-      - audio-playback
-      - hardware-observe
-      - home
   extract-ae9:
     command: bin/sbx-snap-launch usr/bin/sbx-kde-extract-ae9
-    plugs:
-      - home
+  install-dkms:
+    command: bin/sbx-snap-launch usr/bin/sbx-kde-install-dkms
 
 parts:
   sbx-command-kde:
     plugin: nil
     source: .
+    build-attributes:
+      - enable-patchelf
     build-packages:
       - build-essential
       - cmake
