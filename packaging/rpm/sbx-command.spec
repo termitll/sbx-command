@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           sbx-command
-Version:        0.7.0
+Version:        0.7.1
 Release:        1
 Summary:        Unofficial SBX Command Control Center for Sound Blaster cards
 
@@ -75,6 +75,9 @@ fi
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/51-ae7.conf
 
 %changelog
+* Sat Dec 12 2026 termitll <termitll@users.noreply.github.com> - 0.7.1-1
+- Rewrite build, staging, AppImage library bundling, SHA-256, and AppRun launcher in pure Rust (xtask + app/src/main.rs)
+- Remove Python and packaging shell scripts; keep only mandatory spec, PKGBUILD, and kernel DKMS files
 * Sat Dec 12 2026 termitll <termitll@users.noreply.github.com> - 0.7.0-1
 - Rewrite UI in pure Rust (iced + tiny-skia), removing GTK4, Qt6/KDE, C FFI, Snap, and shell helpers
 - Replace shell/Python CLI utilities with built-in Rust subcommands and multi-call symlinks

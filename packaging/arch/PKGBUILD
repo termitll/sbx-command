@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Maintainer: termitll <termitll@users.noreply.github.com>
 pkgname=sbx-command
-pkgver=0.7.0
+pkgver=0.7.1
 pkgrel=1
 pkgdesc="Unofficial DE-agnostic pure Rust + iced + ALSA control center for Sound Blaster cards"
 arch=('x86_64')

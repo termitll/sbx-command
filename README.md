@@ -85,17 +85,17 @@ Download one unified `x86-64` package per format (**`.deb`**, **`.rpm`**, **`.pk
 
 ```bash
 # .deb (APT-based systems)
-sudo apt install ./sbx-command_0.7.0-1_x86-64.deb
+sudo apt install ./sbx-command_0.7.1-1_x86-64.deb
 
 # .rpm (DNF / Zypper-based systems)
-sudo dnf install ./sbx-command-0.7.0-1.x86-64.rpm
-# or: sudo zypper --no-gpg-checks install ./sbx-command-0.7.0-1.x86-64.rpm
+sudo dnf install ./sbx-command-0.7.1-1.x86-64.rpm
+# or: sudo zypper --no-gpg-checks install ./sbx-command-0.7.1-1.x86-64.rpm
 
 # .pkg.tar.zst (Pacman-based systems)
-sudo pacman -U ./sbx-command-0.7.0-1-x86-64.pkg.tar.zst
+sudo pacman -U ./sbx-command-0.7.1-1-x86-64.pkg.tar.zst
 
 # Portable AppImage
-chmod +x ./sbx-command-0.7.0-x86-64.AppImage && ./sbx-command-0.7.0-x86-64.AppImage
+chmod +x ./sbx-command-0.7.1-x86-64.AppImage && ./sbx-command-0.7.1-x86-64.AppImage
 ```
 
 > **AppImage & Subcommand note:** Portable AppImages support `--diagnose`, `--fix-sound`, `--extract-ae9`, and `sudo ... --install-dkms` directly (as well as subcommands `diagnose`, `fix-sound`, `extract-ae9`, `install-dkms` or multi-call `sbx-*` symlinks).
