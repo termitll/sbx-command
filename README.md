@@ -123,26 +123,28 @@ sbx-command --demo-model fxpro --lang system # Simulate Audigy Fx Pro using OS l
 
 ## Build Packages or Compile from Source
 ```bash
-# Build unified pure-Rust x86-64 packages locally or via Docker
-./packaging/build-deb.sh                 # .deb
-./packaging/build-rpm.sh                 # .rpm
-./packaging/build-arch.sh                # .pkg.tar.zst (non-root)
-./packaging/build-appimage.sh            # .AppImage
-./packaging/build-distros-docker.sh all  # Build all 4 packages cleanly in Docker
+# Build unified pure-Rust x86-64 packages locally or via Docker (using pure-Rust xtask)
+cargo run --manifest-path xtask/Cargo.toml -- deb        # .deb
+cargo run --manifest-path xtask/Cargo.toml -- rpm        # .rpm
+cargo run --manifest-path xtask/Cargo.toml -- arch       # .pkg.tar.zst (non-root)
+cargo run --manifest-path xtask/Cargo.toml -- appimage   # .AppImage (Docker)
+cargo run --manifest-path xtask/Cargo.toml -- docker all # Build all 4 packages in Docker
 
 # Or run tests & compile directly from Cargo (100% pure Rust)
 cargo test --manifest-path app/Cargo.toml --locked
+cargo test --manifest-path xtask/Cargo.toml --locked
 cargo build --manifest-path app/Cargo.toml --locked --release
 ./app/target/release/sbx-command --demo-model ae9
 ```
 
 ## Repository Structure
-- `app/` — Pure Rust workspace crate (`sbx_core` library, `iced` GUI, ALSA backend, diagnostics, redacted log collector, and CLI tools `diagnose` / `fix-sound` / `extract-ae9` / `install-dkms`) & unit tests
+- `app/` — Pure Rust workspace crate (`sbx_core` library, `iced` GUI, ALSA backend, diagnostics, redacted log collector, AppImage `AppRun` handler, and CLI tools `diagnose` / `fix-sound` / `extract-ae9` / `install-dkms`) & unit tests
+- `xtask/` — Zero-dependency pure Rust build, staging (`stage`), AppImage `bundle-libs`, `.deb`/`.rpm`/`.pkg.tar.zst`/`AppImage` builder, SHA-256 generator, and Docker orchestrator
 - `docs/` — UI screenshot (`docs/screenshot.jpg`)
 - `kernel/patches/` — `0001-ca0132-ae7-sbc-controls.patch` for `ca0132.c` / `patch_ca0132.c`
 - `kernel/dkms/` — DKMS build files (`Kbuild`, `Makefile`, `dkms.conf`; invoked by `sbx-install-dkms`)
 - `configs/` — WirePlumber (`51-ae7.conf`, `52-ae9-no-capture.conf`) and optional `modprobe.d` rules
-- `packaging/` — shared tree stager (`stage-tree.sh`), `.deb` (`build-deb.sh`), `.rpm` (`rpm/sbx-command.spec`, `build-rpm.sh`), `.pkg.tar.zst` (`arch/`, `build-arch.sh`), AppImage (`appimage/`, `build-appimage.sh`), Docker multi-format builder (`build-distros-docker.sh`), DE-agnostic desktop entry, and SVG icon
+- `packaging/` — RPM spec (`rpm/sbx-command.spec`), Arch `PKGBUILD` & `.install` (`arch/`), DE-agnostic `.desktop` entry, and SVG icon
 
 ## License
 [GPL-2.0-or-later](LICENSE) — kernel patch and DKMS module files under `kernel/` are licensed under `GPL-2.0` for Linux kernel compatibility.

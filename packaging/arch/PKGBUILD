@@ -37,10 +37,13 @@ build() {
   cd "$src"
 
   local cargo_args=(--manifest-path app/Cargo.toml --release --locked)
+  local xtask_args=(--manifest-path xtask/Cargo.toml --release --target-dir xtask/target)
   if [[ -d vendor && -f .cargo/config.toml ]]; then
     cargo_args+=(--offline)
+    xtask_args+=(--offline)
   fi
   cargo build "${cargo_args[@]}"
+  cargo build "${xtask_args[@]}"
 }
 
 package() {
@@ -48,5 +51,5 @@ package() {
   src="$(_srcdir)"
   cd "$src"
 
-  bash packaging/stage-tree.sh --root "$pkgdir" --bin app/target/release/sbx-command
+  ./xtask/target/release/xtask stage --root "$pkgdir" --bin app/target/release/sbx-command
 }

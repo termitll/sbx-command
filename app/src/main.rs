@@ -7,6 +7,11 @@
 //! `extract-ae9`, `install-dkms` and `sbx-*` symlinks), runs headless `--check`,
 //! or launches the DE-agnostic `iced` graphical interface.
 
+use std::ffi::OsString;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
 use sbx_core::alsa_backend::{ControlOp, create_backend_with_demo_model};
 use sbx_core::cli::try_handle_cli;
 use sbx_core::diagnostics::{CheckStatus, collect_diagnostics};
@@ -15,8 +20,82 @@ use sbx_core::profiles::load_all_profiles;
 use sbx_core::settings::{LangPreference, load_settings};
 use sbx_core::ui;
 
+/// When invoked directly as AppImage's `AppRun` ELF entrypoint, configures `APPDIR`,
+/// `PATH`, `XDG_DATA_DIRS`, and fallback `ALSA_CONFIG_DIR` cleanly and `exec()`s into
+/// `usr/bin/sbx-command` (or multi-call `sbx-*` symlinks matching `ARGV0`).
+fn maybe_exec_appimage_apprun(raw_args: &[String]) {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    if exe.file_name().and_then(|n| n.to_str()) != Some("AppRun") {
+        return;
+    }
+    let Some(appdir) = exe.parent() else {
+        return;
+    };
+    let usr_bin = appdir.join("usr/bin");
+    let main_bin = usr_bin.join("sbx-command");
+    if !main_bin.is_file() {
+        return;
+    }
+
+    let invoked = std::env::var("ARGV0")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .or_else(|| raw_args.first().cloned())
+        .unwrap_or_default();
+    let invoked_base = Path::new(&invoked)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("");
+    let target_bin: PathBuf = if invoked_base.ends_with("-diagnose") {
+        usr_bin.join("sbx-diagnose")
+    } else if invoked_base.ends_with("-fix-sound") {
+        usr_bin.join("sbx-fix-sound")
+    } else if invoked_base.ends_with("-extract-ae9") {
+        usr_bin.join("sbx-extract-ae9")
+    } else if invoked_base.ends_with("-install-dkms") {
+        usr_bin.join("sbx-install-dkms")
+    } else {
+        main_bin
+    };
+
+    let mut path_val = std::env::var_os("PATH").unwrap_or_default();
+    if !path_val.is_empty() {
+        path_val.push(":");
+    }
+    path_val.push(usr_bin.as_os_str());
+    path_val.push(":");
+    path_val.push(appdir.join("usr/sbin").as_os_str());
+
+    let mut xdg_data = std::env::var_os("XDG_DATA_DIRS")
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| OsString::from("/usr/local/share:/usr/share"));
+    xdg_data.push(":");
+    xdg_data.push(appdir.join("usr/share").as_os_str());
+
+    let mut cmd = Command::new(&target_bin);
+    cmd.args(raw_args.iter().skip(1))
+        .env("APPDIR", appdir.as_os_str())
+        .env("PATH", path_val)
+        .env("XDG_DATA_DIRS", xdg_data);
+
+    let alsa_dir = appdir.join("usr/share/alsa");
+    if std::env::var_os("ALSA_CONFIG_DIR").is_none_or(|v| v.is_empty())
+        && !Path::new("/usr/share/alsa/alsa.conf").exists()
+        && alsa_dir.is_dir()
+    {
+        cmd.env("ALSA_CONFIG_DIR", alsa_dir);
+    }
+
+    let err = cmd.exec();
+    eprintln!("Failed to exec {}: {err}", target_bin.display());
+    std::process::exit(127);
+}
+
 fn main() {
     let raw_args: Vec<String> = std::env::args().collect();
+    maybe_exec_appimage_apprun(&raw_args);
     if let Some(code) = try_handle_cli(&raw_args) {
         std::process::exit(code);
     }

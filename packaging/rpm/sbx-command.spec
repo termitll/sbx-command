@@ -33,14 +33,17 @@ AE-9 DSP overlay extractor, PipeWire/WirePlumber fix, and DKMS patches.
 
 %build
 CARGO_ARGS="--manifest-path app/Cargo.toml --release --locked"
+XTASK_ARGS="--manifest-path xtask/Cargo.toml --release --target-dir xtask/target"
 if [ -d vendor ] && [ -f .cargo/config.toml ]; then
   CARGO_ARGS="$CARGO_ARGS --offline"
+  XTASK_ARGS="$XTASK_ARGS --offline"
 fi
 cargo build $CARGO_ARGS
+cargo build $XTASK_ARGS
 
 %install
 rm -rf %{buildroot}
-bash packaging/stage-tree.sh --root %{buildroot} --bin app/target/release/sbx-command --no-doc
+./xtask/target/release/xtask stage --root %{buildroot} --bin app/target/release/sbx-command --no-doc
 
 %post
 if command -v update-desktop-database >/dev/null 2>&1; then
