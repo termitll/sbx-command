@@ -1,8 +1,8 @@
 %global debug_package %{nil}
 
 Name:           sbx-command
-Version:        0.6.1
-Release:        1%{?distro_tag}%{!?distro_tag:%{?dist}}
+Version:        0.7.0
+Release:        1
 Summary:        Unofficial SBX Command Control Center for Sound Blaster cards
 
 License:        GPL-2.0-or-later
@@ -10,25 +10,20 @@ URL:            https://github.com/termitll/sbx-command
 Source0:        %{name}-%{version}.tar.gz
 
 BuildRequires:  cargo
-BuildRequires:  rust >= 1.85
+BuildRequires:  rust >= 1.88
 BuildRequires:  gcc
 BuildRequires:  pkgconfig(alsa)
-BuildRequires:  pkgconfig(gtk4) >= 4.12
 
 Requires:       alsa-utils
 Requires:       pciutils
 
-%if 0%{?suse_version}
-Recommends:     dkms gcc make curl patch kernel-firmware-sound
-%else
-Recommends:     dkms gcc make curl patch linux-firmware
-%endif
+Recommends:     fontconfig dkms gcc make curl patch
 
 %description
-Unofficial native Rust + GTK4 + ALSA control center (SBX Command)
+Unofficial DE-agnostic pure Rust + iced + ALSA control center (SBX Command)
 for Creative Sound Blaster AE-7, AE-9 / AE-9 PE (via verzic/sb-ae9),
 AE-5 / AE-5 Plus / Pure Edition, Sound Blaster Z / Z SE, Audigy Fx V2,
-and Audigy Fx Pro on Linux.
+and Audigy Fx Pro on Linux, with zero GTK4, Qt6, or OpenGL dependencies.
 Includes SBX Acoustic Engine, 10-band EQ + Preamp, Headphone Gain,
 SABRE DAC Filters, AE-5 RGB LED Strip, Direct Mode, CrystalVoice,
 AE-9 DSP overlay extractor, PipeWire/WirePlumber fix, and DKMS patches.
@@ -45,27 +40,23 @@ cargo build $CARGO_ARGS
 
 %install
 rm -rf %{buildroot}
-bash packaging/stage-tree.sh --variant gtk --root %{buildroot} --bin app/target/release/sbx-command --no-doc
+bash packaging/stage-tree.sh --root %{buildroot} --bin app/target/release/sbx-command --no-doc
 
 %post
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database -q %{_datadir}/applications || :
 fi
-for cache_cmd in gtk4-update-icon-cache gtk-update-icon-cache; do
-  if command -v "$cache_cmd" >/dev/null 2>&1; then
-    "$cache_cmd" -q -t -f %{_datadir}/icons/hicolor || :
-  fi
-done
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -t -f %{_datadir}/icons/hicolor || :
+fi
 
 %postun
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database -q %{_datadir}/applications || :
 fi
-for cache_cmd in gtk4-update-icon-cache gtk-update-icon-cache; do
-  if command -v "$cache_cmd" >/dev/null 2>&1; then
-    "$cache_cmd" -q -t -f %{_datadir}/icons/hicolor || :
-  fi
-done
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  gtk-update-icon-cache -q -t -f %{_datadir}/icons/hicolor || :
+fi
 
 %files
 %license LICENSE
@@ -75,16 +66,16 @@ done
 %{_bindir}/sbx-fix-sound
 %{_bindir}/sbx-extract-ae9
 %{_bindir}/sbx-install-dkms
-%dir %{_prefix}/lib/sbx-command
-%{_prefix}/lib/sbx-command/diagnose-ae7.sh
-%{_prefix}/lib/sbx-command/fix-sound-now.sh
-%{_prefix}/lib/sbx-command/extract-ae9-overlay.sh
 %{_datadir}/applications/sbx-command.desktop
 %{_datadir}/icons/hicolor/scalable/apps/sbx-command.svg
 %{_datadir}/sbx-command
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/51-ae7.conf
 
 %changelog
+* Sat Dec 12 2026 termitll <termitll@users.noreply.github.com> - 0.7.0-1
+- Rewrite UI in pure Rust (iced + tiny-skia), removing GTK4, Qt6/KDE, C FFI, Snap, and shell helpers
+- Replace shell/Python CLI utilities with built-in Rust subcommands and multi-call symlinks
+- Unify packaging to one DE-agnostic x86-64 artifact per format (.deb, .rpm, .pkg.tar.zst, AppImage)
 * Thu Dec 03 2026 termitll <termitll@users.noreply.github.com> - 0.6.1-1
 - Add root LICENSE (GPL-2.0), SPDX/Copyright headers across all sources, and package %license installation
 - Rename visible app title to SBX Command across all 13 locales and .desktop entries

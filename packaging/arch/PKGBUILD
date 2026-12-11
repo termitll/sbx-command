@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Maintainer: termitll <termitll@users.noreply.github.com>
 pkgname=sbx-command
-pkgver=0.6.1
+pkgver=0.7.0
 pkgrel=1
-pkgdesc="Unofficial SBX Command control center for Sound Blaster cards (AE-7, AE-9, AE-5 Plus, Z SE, Audigy Fx V2/Pro)"
+pkgdesc="Unofficial DE-agnostic pure Rust + iced + ALSA control center for Sound Blaster cards"
 arch=('x86_64')
 url="https://github.com/termitll/sbx-command"
 license=('GPL-2.0-or-later')
-depends=('alsa-lib' 'gtk4' 'alsa-utils' 'pciutils')
+depends=('alsa-lib' 'alsa-utils' 'pciutils')
 makedepends=('cargo' 'pkgconf')
 optdepends=(
+  'libxkbcommon: Wayland and X11 keyboard input support for GUI'
+  'libxkbcommon-x11: X11 keyboard input support for GUI'
+  'fontconfig: UI font discovery'
   'dkms: build and install extended CA0132 kernel driver patch'
   'linux-headers: kernel headers required by DKMS'
   'linux-firmware: CA0132 DSP firmware (ctefx.bin)'
@@ -45,44 +48,5 @@ package() {
   src="$(_srcdir)"
   cd "$src"
 
-  install -d -m 0755 \
-    "$pkgdir/usr/bin" \
-    "$pkgdir/usr/lib/sbx-command" \
-    "$pkgdir/usr/share/applications" \
-    "$pkgdir/usr/share/icons/hicolor/scalable/apps" \
-    "$pkgdir/usr/share/sbx-command/wireplumber" \
-    "$pkgdir/usr/share/sbx-command/modprobe.d" \
-    "$pkgdir/usr/share/sbx-command/kernel/patches" \
-    "$pkgdir/usr/share/sbx-command/kernel/dkms" \
-    "$pkgdir/usr/share/doc/$pkgname" \
-    "$pkgdir/etc/wireplumber/wireplumber.conf.d"
-
-  install -m 0755 app/target/release/sbx-command "$pkgdir/usr/bin/sbx-command"
-
-  install -m 0755 scripts/diagnose-ae7.sh "$pkgdir/usr/lib/sbx-command/diagnose-ae7.sh"
-  install -m 0755 scripts/fix-sound-now.sh "$pkgdir/usr/lib/sbx-command/fix-sound-now.sh"
-  install -m 0755 scripts/extract-ae9-overlay.sh "$pkgdir/usr/lib/sbx-command/extract-ae9-overlay.sh"
-  ln -s ../lib/sbx-command/diagnose-ae7.sh "$pkgdir/usr/bin/sbx-diagnose"
-  ln -s ../lib/sbx-command/fix-sound-now.sh "$pkgdir/usr/bin/sbx-fix-sound"
-  ln -s ../lib/sbx-command/extract-ae9-overlay.sh "$pkgdir/usr/bin/sbx-extract-ae9"
-
-  install -m 0644 packaging/sbx-command.desktop "$pkgdir/usr/share/applications/sbx-command.desktop"
-  install -m 0644 packaging/sbx-command.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/sbx-command.svg"
-
-  install -m 0644 configs/wireplumber/51-ae7.conf "$pkgdir/usr/share/sbx-command/wireplumber/51-ae7.conf"
-  install -m 0644 configs/wireplumber/52-ae9-no-capture.conf "$pkgdir/usr/share/sbx-command/wireplumber/52-ae9-no-capture.conf"
-  install -m 0644 configs/wireplumber/51-ae7.conf "$pkgdir/etc/wireplumber/wireplumber.conf.d/51-ae7.conf"
-  install -m 0644 configs/modprobe.d/ae7-hda.conf "$pkgdir/usr/share/sbx-command/modprobe.d/ae7-hda.conf"
-
-  install -m 0644 kernel/patches/0001-ca0132-ae7-sbc-controls.patch \
-    "$pkgdir/usr/share/sbx-command/kernel/patches/0001-ca0132-ae7-sbc-controls.patch"
-  install -m 0644 kernel/dkms/Kbuild "$pkgdir/usr/share/sbx-command/kernel/dkms/Kbuild"
-  install -m 0644 kernel/dkms/Makefile "$pkgdir/usr/share/sbx-command/kernel/dkms/Makefile"
-  install -m 0644 kernel/dkms/dkms.conf "$pkgdir/usr/share/sbx-command/kernel/dkms/dkms.conf"
-  install -m 0755 kernel/dkms/install-ae7-dkms.sh "$pkgdir/usr/share/sbx-command/kernel/dkms/install-ae7-dkms.sh"
-  ln -s ../share/sbx-command/kernel/dkms/install-ae7-dkms.sh "$pkgdir/usr/bin/sbx-install-dkms"
-
-  install -d -m 0755 "$pkgdir/usr/share/licenses/$pkgname"
-  install -m 0644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
-  install -m 0644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  bash packaging/stage-tree.sh --root "$pkgdir" --bin app/target/release/sbx-command
 }

@@ -1,35 +1,33 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2026 termitll
 
-//! GTK4 desktop entrypoint and CLI self-check runner for `sbx-command`.
+//! Unified pure-Rust desktop and CLI entrypoint for `sbx-command`.
 //!
-//! Supports `--card`, `--demo`, `--demo-model`, `--check`, `--lang`, and `--help`
-//! before booting the GTK4 application UI.
-
-mod ui;
-
-use gtk4::prelude::*;
-use gtk4::Application;
+//! Dispatches standalone diagnostic/setup tools (`diagnose`, `fix-sound`,
+//! `extract-ae9`, `install-dkms` and `sbx-*` symlinks), runs headless `--check`,
+//! or launches the DE-agnostic `iced` graphical interface.
 
 use sbx_core::alsa_backend::{ControlOp, create_backend_with_demo_model};
+use sbx_core::cli::try_handle_cli;
 use sbx_core::diagnostics::{CheckStatus, collect_diagnostics};
 use sbx_core::model::CardModel;
 use sbx_core::profiles::load_all_profiles;
 use sbx_core::settings::{LangPreference, load_settings};
-pub use sbx_core::{
-    APP_REPO_URL, APP_VERSION, alsa_backend, diagnostics, i18n, logs, model, profiles, settings,
-};
+use sbx_core::ui;
 
-/// Parses CLI options, executes `--check` headless diagnostics if requested, or
-/// launches the GTK4 application window.
 fn main() {
+    let raw_args: Vec<String> = std::env::args().collect();
+    if let Some(code) = try_handle_cli(&raw_args) {
+        std::process::exit(code);
+    }
+
     let mut preferred_card: Option<String> = None;
     let mut force_demo = false;
     let mut demo_model = CardModel::Ae7;
     let mut headless_check = false;
     let mut forced_lang: Option<LangPreference> = None;
 
-    let mut args = std::env::args().skip(1);
+    let mut args = raw_args.into_iter().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--demo" => force_demo = true,
@@ -75,8 +73,13 @@ fn main() {
             }
             "--help" | "-h" => {
                 println!(
-                    "sbx-command — Unofficial Sound Blaster Control Center (Rust + ALSA + GTK4)\n\
-                     Usage: sbx-command [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang <code>]\n\
+                    "sbx-command — Unofficial Sound Blaster Control Center (Pure Rust + ALSA + iced)\n\
+                     Usage:\n\
+                       sbx-command [--card <id_or_name>] [--demo] [--demo-model ae7|ae5|ae9|sbz|fxv2|fxpro] [--check] [--lang <code>]\n\
+                       sbx-command diagnose\n\
+                       sbx-command fix-sound [headphone|speakers]\n\
+                       sbx-command extract-ae9 [--exe <path> | --sys <path> | --windows <dir>] [--out <path>]\n\
+                       sudo sbx-command install-dkms [kernel_version]\n\
                      \n\
                      Options:\n\
                        --card <id>           Target specific ALSA card index or name (e.g. Creative)\n\
@@ -162,14 +165,25 @@ fn main() {
         return;
     }
 
-    let app = Application::builder()
-        .application_id("io.github.soundblaster_ae7.Command")
-        .build();
+    // WSLg's Weston rdprail-shell segfaults on sctk-adwaita CSD subsurfaces;
+    // when Xwayland DISPLAY is available under /mnt/wslg, use X11 unless SBX_WAYLAND=1.
+    if std::path::Path::new("/mnt/wslg").exists()
+        && std::env::var_os("DISPLAY").is_some()
+        && std::env::var_os("SBX_WAYLAND").is_none()
+    {
+        // SAFETY: Executed on the main thread prior to starting iced or spawning threads.
+        unsafe {
+            std::env::remove_var("WAYLAND_DISPLAY");
+        }
+    }
 
-    let card_clone = preferred_card.clone();
-    app.connect_activate(move |app| {
-        ui::build_and_present(app, card_clone.clone(), force_demo, demo_model, forced_lang);
-    });
-
-    app.run_with_args(&[] as &[&str]);
+    if let Err(e) = ui::run_gui(ui::LaunchConfig {
+        preferred_card,
+        force_demo,
+        demo_model,
+        forced_lang,
+    }) {
+        eprintln!("Failed starting GUI: {e}");
+        std::process::exit(1);
+    }
 }

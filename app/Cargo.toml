@@ -1,27 +1,31 @@
 [package]
 name = "sbx-command"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2024"
-description = "Unofficial SBX Command control center for Sound Blaster AE-7, AE-5 Plus, AE-9, Z SE, Audigy Fx Pro, and Audigy Fx V2 on Linux (ALSA + GTK4 / Qt6 KDE)"
+description = "Unofficial SBX Command control center for Sound Blaster AE-7, AE-5 Plus, AE-9, Z SE, Audigy Fx Pro, and Audigy Fx V2 on Linux (Pure Rust + ALSA + iced)"
 license = "GPL-2.0-or-later"
 
 [lib]
 name = "sbx_core"
 path = "src/lib.rs"
-crate-type = ["rlib", "staticlib"]
 
 [[bin]]
 name = "sbx-command"
 path = "src/main.rs"
-required-features = ["gtk-ui"]
-
-[features]
-default = ["gtk-ui"]
-gtk-ui = ["dep:gtk4"]
-kde-ffi = []
 
 [dependencies]
 alsa = "0.12"
-gtk4 = { version = "0.11", features = ["v4_12"], optional = true }
+iced = { version = "0.14", default-features = false, features = [
+    "tiny-skia",
+    "canvas",
+    "crisp",
+    "svg",
+    "thread-pool",
+    "linux-theme-detection",
+    "x11",
+    "wayland",
+] }
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal", "wayland"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+sha2 = "0.10"

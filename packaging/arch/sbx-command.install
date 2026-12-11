@@ -2,16 +2,15 @@ post_install() {
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database -q /usr/share/applications || true
   fi
-  for cache_cmd in gtk4-update-icon-cache gtk-update-icon-cache; do
-    if command -v "$cache_cmd" >/dev/null 2>&1; then
-      "$cache_cmd" -q -t -f /usr/share/icons/hicolor || true
-    fi
-  done
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+  fi
   echo "================================================================"
   echo " sbx-command installed."
   echo " - GUI app:          sbx-command"
   echo " - Diagnose card:    sbx-diagnose"
   echo " - Fix sound now:    sbx-fix-sound headphone   (or speakers)"
+  echo " - AE-9 overlay:     sbx-extract-ae9 --exe <AECMDMasterInstaller.exe>"
   echo " - Install DKMS mod: sudo sbx-install-dkms"
   echo "================================================================"
 }
@@ -24,9 +23,7 @@ post_remove() {
   if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database -q /usr/share/applications || true
   fi
-  for cache_cmd in gtk4-update-icon-cache gtk-update-icon-cache; do
-    if command -v "$cache_cmd" >/dev/null 2>&1; then
-      "$cache_cmd" -q -t -f /usr/share/icons/hicolor || true
-    fi
-  done
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
+  fi
 }

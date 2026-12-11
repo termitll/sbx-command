@@ -11,10 +11,6 @@
 use std::fs;
 use std::path::PathBuf;
 
-#[cfg(feature = "gtk-ui")]
-use gtk4::gio;
-#[cfg(feature = "gtk-ui")]
-use gtk4::prelude::SettingsExt;
 use serde::{Deserialize, Serialize};
 
 use crate::profiles::{config_dir, write_file_atomic_private, xdg_config_root};
@@ -436,8 +432,8 @@ pub fn resolve_is_dark(pref: ThemePreference) -> bool {
 
 /// Detects whether the current desktop session prefers a dark color scheme.
 ///
-/// Checks `GTK_THEME`, GSettings (`org.gnome.desktop.interface` `color-scheme`
-/// and `gtk-theme`), and GTK default dark-theme preference, defaulting to `true`.
+/// Checks `GTK_THEME`, KDE `kdeglobals`, and `gsettings color-scheme` (when installed)
+/// without linking desktop-specific libraries, defaulting to `true`.
 pub fn detect_system_dark() -> bool {
     if let Ok(env_theme) = std::env::var("GTK_THEME") {
         let low = env_theme.to_ascii_lowercase();
@@ -449,37 +445,52 @@ pub fn detect_system_dark() -> bool {
         }
     }
 
-    #[cfg(feature = "gtk-ui")]
-    {
-        if let Some(source) = gio::SettingsSchemaSource::default() {
-            if source.lookup("org.gnome.desktop.interface", true).is_some() {
-                let gsettings = gio::Settings::new("org.gnome.desktop.interface");
-                if gsettings
-                    .settings_schema()
-                    .is_some_and(|s| s.has_key("color-scheme"))
-                {
-                    let scheme = gsettings.string("color-scheme");
-                    if scheme == "prefer-dark" {
+    if let Some(cfg_dir) = xdg_config_root() {
+        if let Ok(kdeglobals) = fs::read_to_string(cfg_dir.join("kdeglobals")) {
+            let mut in_window_colors = false;
+            for line in kdeglobals.lines() {
+                let t = line.trim();
+                if t.starts_with('[') {
+                    in_window_colors = t.eq_ignore_ascii_case("[Colors:Window]");
+                    continue;
+                }
+                if let Some(val) = t.strip_prefix("ColorScheme=").or_else(|| t.strip_prefix("LookAndFeelPackage=")) {
+                    let low = val.trim().to_ascii_lowercase();
+                    if low.contains("dark") {
                         return true;
                     }
-                    if scheme == "prefer-light" {
+                    if low.contains("light") || (low.contains("breeze") && !low.contains("dark")) {
                         return false;
                     }
                 }
-                if gsettings
-                    .settings_schema()
-                    .is_some_and(|s| s.has_key("gtk-theme"))
-                {
-                    let theme = gsettings.string("gtk-theme").to_ascii_lowercase();
-                    if theme.contains("dark") {
-                        return true;
+                if in_window_colors {
+                    if let Some(rgb) = t.strip_prefix("BackgroundNormal=") {
+                        let nums: Vec<u16> = rgb
+                            .split(',')
+                            .filter_map(|p| p.trim().parse::<u16>().ok())
+                            .collect();
+                        if nums.len() >= 3 {
+                            let luma = (299 * nums[0] + 587 * nums[1] + 114 * nums[2]) / 1000;
+                            return luma < 128;
+                        }
                     }
                 }
             }
         }
+    }
 
-        if let Some(gtk_settings) = gtk4::Settings::default() {
-            return gtk_settings.is_gtk_application_prefer_dark_theme();
+    if let Ok(out) = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+        .output()
+    {
+        if out.status.success() {
+            let s = String::from_utf8_lossy(&out.stdout);
+            if s.contains("prefer-dark") {
+                return true;
+            }
+            if s.contains("prefer-light") {
+                return false;
+            }
         }
     }
 

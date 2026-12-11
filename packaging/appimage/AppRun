@@ -3,21 +3,13 @@
 # Copyright (C) 2026 termitll
 set -euo pipefail
 
-# Universal AppImage entrypoint for `sbx-command` (GTK4) and `sbx-command-kde` (Qt 6).
+# Universal AppImage entrypoint for `sbx-command` (Pure Rust + iced + ALSA).
 # Uses $ORIGIN RPATH for bundled libraries so `LD_LIBRARY_PATH` is not leaked to host
 # child binaries (`systemctl`, `journalctl`, `dkms`, `speaker-test`).
 APPDIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 export APPDIR
 
-if [[ -x "$APPDIR/usr/bin/sbx-command-kde" ]]; then
-  MAIN_BIN="$APPDIR/usr/bin/sbx-command-kde"
-  CMD_PREFIX="sbx-kde"
-  APP_VARIANT="kde"
-else
-  MAIN_BIN="$APPDIR/usr/bin/sbx-command"
-  CMD_PREFIX="sbx"
-  APP_VARIANT="gtk"
-fi
+MAIN_BIN="$APPDIR/usr/bin/sbx-command"
 
 export PATH="${PATH:+$PATH:}$APPDIR/usr/bin:$APPDIR/usr/sbin"
 export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:$APPDIR/usr/share"
@@ -25,51 +17,13 @@ export XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:$APPDIR/usr/
 if [[ -z "${ALSA_CONFIG_DIR:-}" && ! -f /usr/share/alsa/alsa.conf && -d "$APPDIR/usr/share/alsa" ]]; then
   export ALSA_CONFIG_DIR="$APPDIR/usr/share/alsa"
 fi
-if [[ -d "$APPDIR/usr/share/glib-2.0/schemas" ]]; then
-  export GSETTINGS_SCHEMA_DIR="$APPDIR/usr/share/glib-2.0/schemas${GSETTINGS_SCHEMA_DIR:+:$GSETTINGS_SCHEMA_DIR}"
-fi
-
-PIXBUF_TEMPLATE="$APPDIR/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache.in"
-if [[ -f "$PIXBUF_TEMPLATE" ]]; then
-  CACHE_DIR="${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/sbx-command"
-  mkdir -p "$CACHE_DIR"
-  PIXBUF_CACHE="$CACHE_DIR/appimage-pixbuf-${APP_VARIANT}.cache"
-  sed "s|__APPDIR__|$APPDIR|g" "$PIXBUF_TEMPLATE" > "${PIXBUF_CACHE}.tmp.$$"
-  mv -f "${PIXBUF_CACHE}.tmp.$$" "$PIXBUF_CACHE"
-  export GDK_PIXBUF_MODULE_FILE="$PIXBUF_CACHE"
-  export GDK_PIXBUF_MODULEDIR="$APPDIR/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders"
-fi
-
-if [[ -d "$APPDIR/usr/lib/qt6/plugins" ]]; then
-  export QT_PLUGIN_PATH="$APPDIR/usr/lib/qt6/plugins"
-  export QT_QPA_PLATFORM="${QT_QPA_PLATFORM:-wayland;xcb}"
-fi
 
 INVOKED_NAME="$(basename "${ARGV0:-$0}")"
 case "$INVOKED_NAME" in
-  *-diagnose) exec "$APPDIR/usr/bin/${CMD_PREFIX}-diagnose" "$@" ;;
-  *-fix-sound) exec "$APPDIR/usr/bin/${CMD_PREFIX}-fix-sound" "$@" ;;
-  *-extract-ae9) exec "$APPDIR/usr/bin/${CMD_PREFIX}-extract-ae9" "$@" ;;
-  *-install-dkms) exec "$APPDIR/usr/bin/${CMD_PREFIX}-install-dkms" "$@" ;;
-esac
-
-case "${1:-}" in
-  --diagnose)
-    shift
-    exec "$APPDIR/usr/bin/${CMD_PREFIX}-diagnose" "$@"
-    ;;
-  --fix-sound)
-    shift
-    exec "$APPDIR/usr/bin/${CMD_PREFIX}-fix-sound" "$@"
-    ;;
-  --extract-ae9)
-    shift
-    exec "$APPDIR/usr/bin/${CMD_PREFIX}-extract-ae9" "$@"
-    ;;
-  --install-dkms)
-    shift
-    exec "$APPDIR/usr/bin/${CMD_PREFIX}-install-dkms" "$@"
-    ;;
+  *-diagnose) exec "$APPDIR/usr/bin/sbx-diagnose" "$@" ;;
+  *-fix-sound) exec "$APPDIR/usr/bin/sbx-fix-sound" "$@" ;;
+  *-extract-ae9) exec "$APPDIR/usr/bin/sbx-extract-ae9" "$@" ;;
+  *-install-dkms) exec "$APPDIR/usr/bin/sbx-install-dkms" "$@" ;;
 esac
 
 exec "$MAIN_BIN" "$@"

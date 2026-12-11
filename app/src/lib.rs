@@ -5,8 +5,7 @@
 //!
 //! This crate houses all hardware-independent domain types, ALSA mixer and
 //! HDA/USB card detection backends, XDG profile/settings persistence, locale
-//! tables, system diagnostics, and an optional C ABI (`kde-ffi` feature) used
-//! by the KDE Plasma 6 / Qt 6 frontend.
+//! tables, system diagnostics, and CLI/diagnostic utilities in pure Rust.
 
 /// Semantic version of the application package (`CARGO_PKG_VERSION`).
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -15,11 +14,10 @@ pub const APP_REPO_URL: &str = "https://github.com/termitll/sbx-command";
 
 /// ALSA hardware and simulated backends, card auto-detection, and mixer ops.
 pub mod alsa_backend;
+/// Pure-Rust CLI utilities (`diagnose`, `fix-sound`, `extract-ae9`, `install-dkms`).
+pub mod cli;
 /// Runtime system diagnostics covering driver, WirePlumber, and mixer state.
 pub mod diagnostics;
-/// C ABI exports consumed by the KDE Plasma 6 / Qt 6 frontend.
-#[cfg(feature = "kde-ffi")]
-pub mod ffi;
 /// Localization lookup tables and profile name translation helpers.
 pub mod i18n;
 /// Diagnostic log report collector with sensitive-value redaction.
@@ -30,6 +28,8 @@ pub mod model;
 pub mod profiles;
 /// Persistent UI theme and language preferences with desktop auto-detection.
 pub mod settings;
+/// DE-agnostic pure-Rust graphical user interface (`iced` + `tiny-skia`).
+pub mod ui;
 
 #[cfg(test)]
 mod tests {

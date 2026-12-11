@@ -185,6 +185,12 @@ pub fn create_backend(preferred_card: Option<&str>, force_demo: bool) -> Box<dyn
     create_backend_with_demo_model(preferred_card, force_demo, CardModel::Ae7)
 }
 
+/// Probes connected ALSA cards and returns `(card_index, display_name)` for the
+/// first supported Sound Blaster device.
+pub fn probe_sound_blaster_card(preferred: Option<&str>) -> Result<(i32, String), String> {
+    find_supported_card(preferred)
+}
+
 /// Connects to the requested Sound Blaster card, falling back transparently to `SimulatedBackend`
 /// when `--demo` is set or no compatible hardware is present (e.g. inside containers/WSL2).
 pub fn create_backend_with_demo_model(
