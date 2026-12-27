@@ -8,6 +8,7 @@
 [![UI](https://img.shields.io/badge/UI-iced%20%2B%20tiny--skia%20(DE--Agnostic)-e63242)](https://iced.rs/)
 [![ALSA](https://img.shields.io/badge/Audio-ALSA%20%2B%20CA0132%20%2B%20HDA%2FUSB-red)](https://www.alsa-project.org/)
 [![License: GPL-2.0+](https://img.shields.io/badge/License-GPL--2.0--or--later-blue.svg)](#license)
+[![Discord](https://img.shields.io/discord/1586744026235801793?logo=discord&logoColor=white&label=Discord&color=5865F2)](https://discord.gg/YYwXqnzYE4)
 
 <br/>
 
