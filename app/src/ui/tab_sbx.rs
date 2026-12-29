@@ -3,19 +3,20 @@
 
 //! `iced` SBX Acoustic Engine profile manager and DSP effect controls tab.
 
-use iced::widget::{column, row, text};
+use iced::widget::{Space, column, row, text};
 use iced::{Alignment, Element, Length};
 
 use crate::alsa_backend::ControlOp;
+use crate::diagnostics::CheckStatus;
 use crate::i18n::{localize_profile_name, text as i18n_text};
 use crate::model::{Ae7State, SbxProfile};
 use crate::settings::Lang;
 use crate::ui::style::{
-    IndexOption, Message, Palette, accent_button, banner_warn, card, chip_button, fx_slider_card,
-    styled_pick_list, styled_slider, styled_text_input, styled_toggler,
+    Message, Palette, accent_button, badge, banner_warn, card, chip_button, styled_slider,
+    styled_text_input, styled_toggler, styled_toggler_sized,
 };
 
-/// Renders the SBX Acoustic Engine tab (OutFX toggle, profiles, and 5 SBX DSP cards).
+/// Renders the SBX Acoustic Engine tab (profiles, OutFX toggle bar, and unified DSP card).
 pub fn view<'a>(
     pal: Palette,
     s: &'a Ae7State,
@@ -26,32 +27,13 @@ pub fn view<'a>(
     let t = i18n_text(lang);
     let hw_sbx = s.caps.has_sbx_dsp;
 
-    let hero = card(
-        pal,
-        true,
-        row![
-            column![
-                text(t.sbx_title).size(16.0).color(pal.text_primary),
-                text(t.sbx_desc).size(12.0).color(pal.text_muted),
-            ]
-            .spacing(3)
-            .width(Length::Fill),
-            text(t.sbx_engine_toggle).size(13.0).color(pal.text_primary),
-            styled_toggler(pal, s.out_fx_enabled, hw_sbx, |on| {
-                Message::ApplyOp(ControlOp::OutFxEnable(on))
-            }),
-        ]
-        .spacing(12)
-        .align_y(Alignment::Center),
-    );
-
-    let mut content = column![hero].spacing(14).width(Length::Fill);
+    let mut content = column![].spacing(14).width(Length::Fill);
 
     if !hw_sbx {
         content = content.push(banner_warn(pal, t.sbx_no_hw_banner));
     }
 
-    // Profiles card
+    // Profiles hero card (matches sbx-command-win)
     let mut chips = row![].spacing(6);
     for (idx, prof) in profiles.iter().enumerate() {
         let lbl = localize_profile_name(lang, &prof.name);
@@ -84,9 +66,14 @@ pub fn view<'a>(
 
     let profiles_card = card(
         pal,
-        false,
+        true,
         column![
-            text(t.sbx_profiles).size(13.5).color(pal.text_primary),
+            row![
+                text(t.sbx_profiles).size(15.0).color(pal.text_primary),
+                Space::new().width(Length::Fill),
+                badge(pal, CheckStatus::Info, format!("{}", profiles.len())),
+            ]
+            .align_y(Alignment::Center),
             chips.wrap().vertical_spacing(6),
             save_row,
         ]
@@ -94,37 +81,40 @@ pub fn view<'a>(
     );
     content = content.push(profiles_card);
 
-    // Surround & Crystalizer
-    content = content.push(fx_slider_card(
+    // Slim master toggle bar (matches sbx-command-win SBX Master bar)
+    content = content.push(card(
         pal,
-        t.fx_surround,
-        t.fx_surround_desc,
-        "%",
-        hw_sbx,
-        s.surround_on,
-        0.0,
-        100.0,
-        s.surround_level,
-        |on| Message::ApplyOp(ControlOp::SurroundOn(on)),
-        |v| Message::ApplyOp(ControlOp::SurroundLevel(v.round() as i64)),
+        false,
+        row![
+            styled_toggler(pal, s.out_fx_enabled, hw_sbx, |on| {
+                Message::ApplyOp(ControlOp::OutFxEnable(on))
+            }),
+            text(t.sbx_engine_toggle).size(14.0).color(if hw_sbx {
+                pal.text_primary
+            } else {
+                pal.text_muted
+            }),
+        ]
+        .spacing(10)
+        .align_y(Alignment::Center),
     ));
 
-    content = content.push(fx_slider_card(
-        pal,
-        t.fx_crystalizer,
-        t.fx_crystalizer_desc,
-        "%",
-        hw_sbx,
-        s.crystalizer_on,
-        0.0,
-        100.0,
-        s.crystalizer_level,
-        |on| Message::ApplyOp(ControlOp::CrystalizerOn(on)),
-        |v| Message::ApplyOp(ControlOp::CrystalizerLevel(v.round() as i64)),
-    ));
+    // Unified SBX Acoustic Engine card (compact rows matching sbx-command-win)
+    let mut svm_modes = row![text(t.fx_smart_vol_mode).size(12.0).color(pal.text_muted)]
+        .spacing(8)
+        .align_y(Alignment::Center);
+    for (idx, lbl) in t.smart_vol_modes.iter().enumerate() {
+        svm_modes = svm_modes.push(chip_button(
+            pal,
+            *lbl,
+            s.smart_vol_mode == idx,
+            hw_sbx,
+            Message::ApplyOp(ControlOp::SmartVolMode(idx)),
+        ));
+    }
 
-    // X-Bass (level + crossover frequency)
     let xover_row = row![
+        Space::new().width(Length::Fixed(180.0)),
         text(t.fx_xbass_xover).size(12.0).color(pal.text_muted),
         styled_slider(
             pal,
@@ -136,109 +126,104 @@ pub fn view<'a>(
             None,
         ),
         text(format!("{} Hz", s.xbass_xover_step * 10))
-            .size(12.5)
+            .size(12.0)
             .color(if hw_sbx { pal.value_fg } else { pal.text_muted })
             .width(Length::Fixed(64.0)),
     ]
     .spacing(10)
     .align_y(Alignment::Center);
 
-    let xbass_card = card(
+    let engine_card = card(
         pal,
         false,
         column![
-            row![
-                column![
-                    text(t.fx_xbass).size(13.5).color(pal.text_primary),
-                    text(t.fx_xbass_desc).size(11.5).color(pal.text_muted),
-                ]
-                .spacing(2)
-                .width(Length::Fill),
-                text(format!("{} %", s.xbass_level))
-                    .size(13.0)
-                    .color(if hw_sbx { pal.value_fg } else { pal.text_muted }),
-                styled_toggler(pal, s.xbass_on, hw_sbx, |on| {
-                    Message::ApplyOp(ControlOp::XBassOn(on))
-                }),
-            ]
-            .spacing(12)
-            .align_y(Alignment::Center),
-            styled_slider(
+            text(t.sbx_title).size(15.0).color(pal.text_primary),
+            text(t.sbx_desc).size(12.0).color(pal.text_muted),
+            effect_row(
                 pal,
-                0.0,
-                100.0,
-                s.xbass_level as f64,
+                t.fx_surround,
                 hw_sbx,
+                s.surround_on,
+                s.surround_level,
+                |on| Message::ApplyOp(ControlOp::SurroundOn(on)),
+                |v| Message::ApplyOp(ControlOp::SurroundLevel(v.round() as i64)),
+            ),
+            effect_row(
+                pal,
+                t.fx_crystalizer,
+                hw_sbx,
+                s.crystalizer_on,
+                s.crystalizer_level,
+                |on| Message::ApplyOp(ControlOp::CrystalizerOn(on)),
+                |v| Message::ApplyOp(ControlOp::CrystalizerLevel(v.round() as i64)),
+            ),
+            effect_row(
+                pal,
+                t.fx_xbass,
+                hw_sbx,
+                s.xbass_on,
+                s.xbass_level,
+                |on| Message::ApplyOp(ControlOp::XBassOn(on)),
                 |v| Message::ApplyOp(ControlOp::XBassLevel(v.round() as i64)),
-                None,
             ),
             xover_row,
-        ]
-        .spacing(10),
-    );
-    content = content.push(xbass_card);
-
-    // Smart Volume + Mode dropdown
-    let modes = IndexOption::list(&t.smart_vol_modes);
-    let sel_mode = modes.get(s.smart_vol_mode).cloned();
-    let mode_row = row![
-        text(t.fx_smart_vol_mode).size(12.0).color(pal.text_muted),
-        styled_pick_list(pal, modes, sel_mode, hw_sbx, |opt| {
-            Message::ApplyOp(ControlOp::SmartVolMode(opt.index))
-        }),
-    ]
-    .spacing(10)
-    .align_y(Alignment::Center);
-
-    let smart_card = card(
-        pal,
-        false,
-        column![
-            row![
-                column![
-                    text(t.fx_smart_vol).size(13.5).color(pal.text_primary),
-                    text(t.fx_smart_vol_desc).size(11.5).color(pal.text_muted),
-                ]
-                .spacing(2)
-                .width(Length::Fill),
-                text(format!("{} %", s.smart_vol_level))
-                    .size(13.0)
-                    .color(if hw_sbx { pal.value_fg } else { pal.text_muted }),
-                styled_toggler(pal, s.smart_vol_on, hw_sbx, |on| {
-                    Message::ApplyOp(ControlOp::SmartVolOn(on))
-                }),
-            ]
-            .spacing(12)
-            .align_y(Alignment::Center),
-            styled_slider(
+            effect_row(
                 pal,
-                0.0,
-                100.0,
-                s.smart_vol_level as f64,
+                t.fx_smart_vol,
                 hw_sbx,
+                s.smart_vol_on,
+                s.smart_vol_level,
+                |on| Message::ApplyOp(ControlOp::SmartVolOn(on)),
                 |v| Message::ApplyOp(ControlOp::SmartVolLevel(v.round() as i64)),
-                None,
             ),
-            mode_row,
+            svm_modes.wrap().vertical_spacing(6),
+            effect_row(
+                pal,
+                t.fx_dialog_plus,
+                hw_sbx,
+                s.dialog_plus_on,
+                s.dialog_plus_level,
+                |on| Message::ApplyOp(ControlOp::DialogPlusOn(on)),
+                |v| Message::ApplyOp(ControlOp::DialogPlusLevel(v.round() as i64)),
+            ),
         ]
         .spacing(10),
     );
-    content = content.push(smart_card);
-
-    // Dialog Plus
-    content = content.push(fx_slider_card(
-        pal,
-        t.fx_dialog_plus,
-        t.fx_dialog_plus_desc,
-        "%",
-        hw_sbx,
-        s.dialog_plus_on,
-        0.0,
-        100.0,
-        s.dialog_plus_level,
-        |on| Message::ApplyOp(ControlOp::DialogPlusOn(on)),
-        |v| Message::ApplyOp(ControlOp::DialogPlusLevel(v.round() as i64)),
-    ));
+    content = content.push(engine_card);
 
     content.into()
+}
+
+fn effect_row<'a>(
+    pal: Palette,
+    label: &'a str,
+    enabled: bool,
+    toggled: bool,
+    value: i64,
+    on_toggle: impl Fn(bool) -> Message + 'a,
+    on_slide: impl Fn(f64) -> Message + 'a,
+) -> Element<'a, Message> {
+    row![
+        styled_toggler_sized(pal, toggled, enabled, 18.0, on_toggle),
+        text(label)
+            .size(13.0)
+            .color(if enabled {
+                pal.text_primary
+            } else {
+                pal.text_muted
+            })
+            .width(Length::Fixed(140.0)),
+        styled_slider(pal, 0.0, 100.0, value as f64, enabled, on_slide, None),
+        text(format!("{value}%"))
+            .size(13.0)
+            .color(if enabled {
+                pal.value_fg
+            } else {
+                pal.text_muted
+            })
+            .width(Length::Fixed(46.0)),
+    ]
+    .spacing(12)
+    .align_y(Alignment::Center)
+    .into()
 }

@@ -38,8 +38,8 @@ pub const EN: Text = Text {
     footer_speakers: "Speakers",
     footer_headphones: "Headphones",
     footer_direct_mode: "Direct Mode",
-    footer_master: "Master",
-    footer_sync: "Sync",
+    footer_master: "Sound",
+    footer_sync: "Refresh",
     footer_low_master_hint: "CA0132 tip: Master <= 60% is very quiet on hardware",
 
     sbx_title: "SBX Acoustic Engine",
@@ -227,7 +227,7 @@ pub const DE: Text = Text {
     footer_speakers: "Lautsprecher",
     footer_headphones: "Kopfhörer",
     footer_direct_mode: "Direktmodus",
-    footer_master: "Master",
+    footer_master: "Ton",
     footer_sync: "Aktualisieren",
     footer_low_master_hint: "CA0132-Hinweis: Master <= 60 % ist auf der Hardware kaum hörbar",
 
@@ -413,7 +413,7 @@ pub const ES: Text = Text {
     footer_speakers: "Altavoces",
     footer_headphones: "Auriculares",
     footer_direct_mode: "Modo Directo",
-    footer_master: "Maestro",
+    footer_master: "Sonido",
     footer_sync: "Sincronizar",
     footer_low_master_hint: "Consejo CA0132: con Maestro <= 60% apenas se escucha sonido",
 
@@ -599,7 +599,7 @@ pub const FR: Text = Text {
     footer_speakers: "Haut-parleurs",
     footer_headphones: "Casque",
     footer_direct_mode: "Mode Direct",
-    footer_master: "Principal",
+    footer_master: "Son",
     footer_sync: "Actualiser",
     footer_low_master_hint: "Astuce CA0132 : Principal <= 60 % est très faible sur la carte",
 
@@ -785,7 +785,7 @@ pub const IT: Text = Text {
     footer_speakers: "Altoparlanti",
     footer_headphones: "Cuffie",
     footer_direct_mode: "Modalità Diretta",
-    footer_master: "Principale",
+    footer_master: "Audio",
     footer_sync: "Aggiorna",
     footer_low_master_hint: "Nota CA0132: con Master <= 60% il volume è quasi muto",
 
@@ -971,7 +971,7 @@ pub const NL: Text = Text {
     footer_speakers: "Luidsprekers",
     footer_headphones: "Hoofdtelefoon",
     footer_direct_mode: "Direct Mode",
-    footer_master: "Master",
+    footer_master: "Geluid",
     footer_sync: "Vernieuwen",
     footer_low_master_hint: "CA0132-tip: Master <= 60% klinkt vrijwel stil op de kaart",
 
@@ -1157,7 +1157,7 @@ pub const PT_BR: Text = Text {
     footer_speakers: "Alto-falantes",
     footer_headphones: "Fones de ouvido",
     footer_direct_mode: "Modo Direto",
-    footer_master: "Principal",
+    footer_master: "Som",
     footer_sync: "Sincronizar",
     footer_low_master_hint: "Dica CA0132: Principal <= 60% fica quase sem som",
 

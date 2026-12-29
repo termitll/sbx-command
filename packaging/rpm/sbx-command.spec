@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           sbx-command
-Version:        0.7.1
+Version:        0.8.0
 Release:        1
 Summary:        Unofficial SBX Command Control Center for Sound Blaster cards
 
@@ -75,6 +75,9 @@ fi
 %config(noreplace) %{_sysconfdir}/wireplumber/wireplumber.conf.d/51-ae7.conf
 
 %changelog
+* Tue Dec 29 2026 termitll <termitll@users.noreply.github.com> - 0.8.0-1
+- Synchronize pure-Rust iced UI layout with sbx-command-win v0.3.7 (centered header, inline Theme/Language pickers, Playback first, chip buttons on Playback & SBX, speaker icon right of Sound toggle, version-only sidebar footer)
+- Add CHANGELOG.md, deny.toml, and GitHub Actions CI/Release workflows (deb, rpm, pkg.tar.zst, AppImage)
 * Sat Dec 12 2026 termitll <termitll@users.noreply.github.com> - 0.7.1-1
 - Rewrite build, staging, AppImage library bundling, SHA-256, and AppRun launcher in pure Rust (xtask + app/src/main.rs)
 - Remove Python and packaging shell scripts; keep only mandatory spec, PKGBUILD, and kernel DKMS files

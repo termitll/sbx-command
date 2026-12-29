@@ -3,14 +3,15 @@
 
 //! `iced` About & Diagnostic Log Collector tab implementation.
 
-use iced::widget::{column, row, text, text_editor};
+use iced::widget::{Space, column, row, text, text_editor};
 use iced::{Alignment, Element, Length};
 
 use crate::diagnostics::CheckStatus;
 use crate::i18n::text as i18n_text;
 use crate::settings::Lang;
 use crate::ui::style::{
-    LogStatus, Message, Palette, accent_button, badge, card, chip_button, styled_text_editor,
+    LogStatus, Message, Palette, accent_button, badge, card, chip_button, link_button,
+    styled_text_editor,
 };
 use crate::{APP_REPO_URL, APP_VERSION};
 
@@ -24,52 +25,47 @@ pub fn view<'a>(
 ) -> Element<'a, Message> {
     let t = i18n_text(lang);
 
+    let info_row = |label: &'a str, value: Element<'a, Message>| {
+        row![
+            text(label)
+                .size(13.0)
+                .color(pal.text_primary)
+                .width(Length::Fixed(185.0)),
+            value,
+        ]
+        .spacing(12)
+        .align_y(Alignment::Center)
+    };
+
     let about_card = card(
         pal,
         true,
         column![
             text(t.about_title).size(16.0).color(pal.text_primary),
-            text(t.about_desc).size(12.0).color(pal.text_muted),
-            row![
-                text(t.about_version)
-                    .size(12.5)
-                    .color(pal.text_primary)
-                    .width(Length::Fixed(160.0)),
+            text(t.about_desc).size(12.5).color(pal.text_muted),
+            Space::new().height(2.0),
+            info_row(
+                t.about_version,
                 badge(pal, CheckStatus::Info, format!("v{APP_VERSION}")),
-            ]
-            .spacing(12)
-            .align_y(Alignment::Center),
-            row![
-                text(t.about_frontend)
-                    .size(12.5)
-                    .color(pal.text_primary)
-                    .width(Length::Fixed(160.0)),
+            ),
+            info_row(
+                t.about_frontend,
                 text("Pure Rust / iced (sbx-command)")
-                    .size(12.0)
-                    .color(pal.text_muted),
-            ]
-            .spacing(12)
-            .align_y(Alignment::Center),
-            row![
-                text(t.about_license)
                     .size(12.5)
-                    .color(pal.text_primary)
-                    .width(Length::Fixed(160.0)),
+                    .color(pal.text_muted)
+                    .into(),
+            ),
+            info_row(
+                t.about_license,
                 text("GPL-2.0-or-later")
-                    .size(12.0)
-                    .color(pal.text_muted),
-            ]
-            .spacing(12)
-            .align_y(Alignment::Center),
-            row![
-                text(t.about_repo)
                     .size(12.5)
-                    .color(pal.text_primary)
-                    .width(Length::Fixed(160.0)),
-                chip_button(pal, APP_REPO_URL, false, true, Message::OpenRepoUrl),
-            ]
-            .spacing(12)
-            .align_y(Alignment::Center),
+                    .color(pal.text_muted)
+                    .into(),
+            ),
+            info_row(
+                t.about_repo,
+                link_button(pal, APP_REPO_URL, Message::OpenRepoUrl),
+            ),
         ]
         .spacing(10),
     );
@@ -88,8 +84,8 @@ pub fn view<'a>(
         pal,
         false,
         column![
-            text(t.logs_title).size(13.5).color(pal.text_primary),
-            text(t.logs_desc).size(11.5).color(pal.text_muted),
+            text(t.logs_title).size(14.5).color(pal.text_primary),
+            text(t.logs_desc).size(12.0).color(pal.text_muted),
             row![
                 accent_button(pal, t.logs_collect_btn, !collecting, Message::CollectLogs),
                 chip_button(

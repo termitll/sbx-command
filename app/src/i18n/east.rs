@@ -38,7 +38,7 @@ pub const RU: Text = Text {
     footer_speakers: "Динамики",
     footer_headphones: "Наушники",
     footer_direct_mode: "Direct Mode",
-    footer_master: "Мастер",
+    footer_master: "Звук",
     footer_sync: "Обновить",
     footer_low_master_hint: "Подсказка CA0132: при Master <= 60% карта почти не слышна",
 
@@ -224,7 +224,7 @@ pub const PL: Text = Text {
     footer_speakers: "Głośniki",
     footer_headphones: "Słuchawki",
     footer_direct_mode: "Tryb Direct",
-    footer_master: "Główny",
+    footer_master: "Dźwięk",
     footer_sync: "Odśwież",
     footer_low_master_hint: "Wskazówka CA0132: przy Master <= 60% karta gra bardzo cicho",
 
@@ -410,7 +410,7 @@ pub const JA: Text = Text {
     footer_speakers: "スピーカー",
     footer_headphones: "ヘッドホン",
     footer_direct_mode: "ダイレクトモード",
-    footer_master: "マスター",
+    footer_master: "音声",
     footer_sync: "同期",
     footer_low_master_hint: "CA0132 ヒント: Master <= 60% では音量が極端に小さくなります",
 
@@ -596,7 +596,7 @@ pub const KO: Text = Text {
     footer_speakers: "스피커",
     footer_headphones: "헤드폰",
     footer_direct_mode: "다이렉트 모드",
-    footer_master: "마스터",
+    footer_master: "소리",
     footer_sync: "새로 고침",
     footer_low_master_hint: "CA0132 팁: Master <= 60%에서는 소리가 매우 작습니다",
 
@@ -782,7 +782,7 @@ pub const ZH_CN: Text = Text {
     footer_speakers: "扬声器",
     footer_headphones: "耳机",
     footer_direct_mode: "直接模式",
-    footer_master: "主音量",
+    footer_master: "声音",
     footer_sync: "刷新",
     footer_low_master_hint: "CA0132 提示：主音量 <= 60% 时硬件几乎无声",
 
@@ -968,7 +968,7 @@ pub const ZH_TW: Text = Text {
     footer_speakers: "喇叭",
     footer_headphones: "耳機",
     footer_direct_mode: "直接模式",
-    footer_master: "主音量",
+    footer_master: "聲音",
     footer_sync: "重新整理",
     footer_low_master_hint: "CA0132 提示：主音量 <= 60% 時硬體幾近無聲",
 

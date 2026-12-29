@@ -20,8 +20,13 @@ pub mod tab_sbx;
 use std::process::Command;
 use std::time::Duration;
 
-use iced::widget::{canvas, column, container, row, rule, scrollable, text, text_editor, tooltip, Space};
-use iced::{Alignment, Background, Border, Color, Element, Length, Size, Subscription, Task, Theme, border, clipboard, window};
+use iced::widget::{
+    Space, canvas, column, container, row, rule, scrollable, text, text_editor, tooltip,
+};
+use iced::{
+    Alignment, Background, Border, Color, Element, Length, Size, Subscription, Task, Theme, border,
+    clipboard, window,
+};
 
 use crate::APP_REPO_URL;
 use crate::alsa_backend::{
@@ -37,8 +42,8 @@ use crate::settings::{
     save_settings,
 };
 use crate::ui::style::{
-    LangOption, LogStatus, Message, NavTab, Palette, ThemeOption, badge, chip_button, nav_button,
-    styled_pick_list, styled_slider, styled_toggler,
+    LogStatus, Message, NavTab, Palette, badge, chip_button, nav_button, styled_slider,
+    styled_toggler,
 };
 
 /// Startup configuration passed from CLI arguments into the `iced` application.
@@ -58,8 +63,8 @@ pub fn run_gui(cfg: LaunchConfig) -> iced::Result {
     }
 
     let mut win = window::Settings {
-        size: Size::new(1120.0, 740.0),
-        min_size: Some(Size::new(920.0, 600.0)),
+        size: Size::new(1140.0, 760.0),
+        min_size: Some(Size::new(940.0, 620.0)),
         ..window::Settings::default()
     };
     #[cfg(target_os = "linux")]
@@ -88,8 +93,10 @@ struct SbxApp {
     settings: AppSettings,
     system_dark: Option<bool>,
     lang: Lang,
+    theme_picker_open: bool,
+    lang_picker_open: bool,
     active_tab: NavTab,
-    status_line: String,
+    last_error: Option<String>,
     test_status: String,
     profiles: Vec<SbxProfile>,
     profile_input: String,
@@ -112,7 +119,6 @@ impl SbxApp {
         let raw_controls = backend.raw_controls();
         let lang = settings.lang.resolve();
         let diag_items = collect_diagnostics(&state, lang);
-        let status_line = i18n_text(lang).status_ready.to_string();
         let profiles = load_all_profiles();
 
         let app = Self {
@@ -126,8 +132,10 @@ impl SbxApp {
             settings,
             system_dark: None,
             lang,
-            active_tab: NavTab::Sbx,
-            status_line,
+            theme_picker_open: false,
+            lang_picker_open: false,
+            active_tab: NavTab::Playback,
+            last_error: None,
             test_status: String::new(),
             profiles,
             profile_input: String::new(),
@@ -189,10 +197,9 @@ impl SbxApp {
 
     fn apply_control(&mut self, op: ControlOp) {
         let res = self.backend.apply(op);
-        let t = i18n_text(self.lang);
         match res {
-            Ok(()) => self.status_line = t.status_applied.to_string(),
-            Err(e) => self.status_line = format!("Error: {e}"),
+            Ok(()) => self.last_error = None,
+            Err(e) => self.last_error = Some(format!("Error: {e}")),
         }
         self.sync_from_backend();
     }
@@ -203,17 +210,32 @@ impl SbxApp {
                 self.active_tab = tab;
                 Task::none()
             }
-            Message::SelectTheme(opt) => {
-                self.settings.theme = opt.pref;
+            Message::ToggleThemePicker => {
+                self.theme_picker_open = !self.theme_picker_open;
+                if self.theme_picker_open {
+                    self.lang_picker_open = false;
+                }
+                Task::none()
+            }
+            Message::SelectTheme(pref) => {
+                self.settings.theme = pref;
+                self.theme_picker_open = false;
                 save_settings(&self.settings);
                 self.eq_curve_cache.clear();
                 Task::none()
             }
-            Message::SelectLang(opt) => {
-                self.settings.lang = opt.pref;
-                self.lang = opt.pref.resolve();
+            Message::ToggleLangPicker => {
+                self.lang_picker_open = !self.lang_picker_open;
+                if self.lang_picker_open {
+                    self.theme_picker_open = false;
+                }
+                Task::none()
+            }
+            Message::SelectLang(pref) => {
+                self.settings.lang = pref;
+                self.lang = pref.resolve();
+                self.lang_picker_open = false;
                 save_settings(&self.settings);
-                self.status_line = i18n_text(self.lang).status_ready.to_string();
                 self.diag_items = collect_diagnostics(&self.state, self.lang);
                 Task::none()
             }
@@ -232,12 +254,10 @@ impl SbxApp {
             }
             Message::ApplyProfile(idx) => {
                 if let Some(prof) = self.profiles.get(idx).cloned() {
-                    let name = prof.name.clone();
                     let res = self.backend.apply_profile(&prof);
-                    let t = i18n_text(self.lang);
                     match res {
-                        Ok(()) => self.status_line = format!("{}: {name}", t.sbx_profile_active),
-                        Err(e) => self.status_line = format!("Error: {e}"),
+                        Ok(()) => self.last_error = None,
+                        Err(e) => self.last_error = Some(format!("Error: {e}")),
                     }
                     self.sync_from_backend();
                 }
@@ -308,7 +328,7 @@ impl SbxApp {
                     self.force_demo,
                     self.demo_model,
                 );
-                self.status_line = i18n_text(self.lang).status_rescanned.to_string();
+                self.last_error = None;
                 self.sync_from_backend();
                 Task::none()
             }
@@ -407,58 +427,146 @@ impl SbxApp {
         let pal = self.palette();
         let t = i18n_text(self.lang);
 
-        // Top Header Bar
-        let theme_opts = vec![
-            ThemeOption { pref: ThemePreference::System, label: t.theme_system },
-            ThemeOption { pref: ThemePreference::Dark, label: t.theme_dark },
-            ThemeOption { pref: ThemePreference::Light, label: t.theme_light },
-        ];
-        let sel_theme = theme_opts.iter().find(|o| o.pref == self.settings.theme).copied();
+        // Top Header Bar (matches sbx-command-win symmetric layout + inline clipped pickers)
+        let left_slot: Element<'_, Message> = if let Some(err) = &self.last_error {
+            text(err.as_str())
+                .size(12.0)
+                .color(pal.warn_fg)
+                .wrapping(text::Wrapping::None)
+                .into()
+        } else {
+            Space::new().width(Length::Fill).into()
+        };
 
-        let mut lang_opts = Vec::with_capacity(Lang::ALL.len() + 1);
-        lang_opts.push(LangOption {
-            pref: LangPreference::System,
-            label: t.lang_system.to_string(),
-        });
-        for &l in &Lang::ALL {
-            lang_opts.push(LangOption {
-                pref: LangPreference::from_lang(l),
-                label: l.display_name().to_string(),
-            });
-        }
-        let sel_lang = lang_opts.iter().find(|o| o.pref == self.settings.lang).cloned();
+        let cur_theme_lbl = match self.settings.theme {
+            ThemePreference::System => t.theme_system,
+            ThemePreference::Dark => t.theme_dark,
+            ThemePreference::Light => t.theme_light,
+        };
+        let cur_lang_lbl = match self.settings.lang.to_lang() {
+            None => t.lang_system,
+            Some(l) => l.display_name(),
+        };
 
         let header_bar = container(
             row![
-                text(&self.status_line)
-                    .size(12.0)
-                    .color(pal.text_muted)
-                    .width(Length::FillPortion(2)),
+                container(left_slot).width(Length::FillPortion(1)).clip(true),
                 column![
                     text(t.app_title).size(13.5).color(pal.text_primary),
                     text(t.app_subtitle).size(11.0).color(pal.text_muted),
                 ]
                 .align_x(Alignment::Center)
-                .width(Length::FillPortion(3)),
+                .width(Length::Shrink),
                 row![
+                    Space::new().width(Length::Fill),
                     text(t.theme_label).size(11.5).color(pal.text_muted),
-                    styled_pick_list(pal, theme_opts, sel_theme, true, Message::SelectTheme),
+                    chip_button(
+                        pal,
+                        format!(
+                            "{cur_theme_lbl}  {}",
+                            if self.theme_picker_open { "▲" } else { "▼" }
+                        ),
+                        self.theme_picker_open,
+                        true,
+                        Message::ToggleThemePicker,
+                    ),
                     text(t.lang_label).size(11.5).color(pal.text_muted),
-                    styled_pick_list(pal, lang_opts, sel_lang, true, Message::SelectLang),
+                    chip_button(
+                        pal,
+                        format!(
+                            "{cur_lang_lbl}  {}",
+                            if self.lang_picker_open { "▲" } else { "▼" }
+                        ),
+                        self.lang_picker_open,
+                        true,
+                        Message::ToggleLangPicker,
+                    ),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center)
-                .width(Length::FillPortion(3)),
+                .width(Length::FillPortion(1)),
             ]
             .spacing(12)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
-        .padding([8, 14])
+        .padding([8, 16])
         .style(move |_| container::Style {
             background: Some(Background::Color(pal.header_bg)),
             ..Default::default()
         });
+
+        let picker_drawer: Option<Element<'_, Message>> = if self.theme_picker_open {
+            let mut r = row![Space::new().width(Length::Fill)].spacing(8);
+            for pref in [
+                ThemePreference::System,
+                ThemePreference::Dark,
+                ThemePreference::Light,
+            ] {
+                let lbl = match pref {
+                    ThemePreference::System => t.theme_system,
+                    ThemePreference::Dark => t.theme_dark,
+                    ThemePreference::Light => t.theme_light,
+                };
+                r = r.push(chip_button(
+                    pal,
+                    lbl,
+                    self.settings.theme == pref,
+                    true,
+                    Message::SelectTheme(pref),
+                ));
+            }
+            Some(
+                container(r)
+                    .width(Length::Fill)
+                    .padding([8, 16])
+                    .clip(true)
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(pal.card_bg)),
+                        ..Default::default()
+                    })
+                    .into(),
+            )
+        } else if self.lang_picker_open {
+            let mut opts: Vec<(LangPreference, &str)> = Vec::with_capacity(Lang::ALL.len() + 1);
+            opts.push((LangPreference::System, t.lang_system));
+            for l in Lang::ALL {
+                opts.push((LangPreference::from_lang(l), l.display_name()));
+            }
+            let mut grid = column![].spacing(6);
+            for chunk in opts.chunks(5) {
+                let mut r = row![].spacing(6);
+                for &(pref, lbl) in chunk {
+                    r = r.push(
+                        container(chip_button(
+                            pal,
+                            lbl,
+                            self.settings.lang == pref,
+                            true,
+                            Message::SelectLang(pref),
+                        ))
+                        .width(Length::FillPortion(1)),
+                    );
+                }
+                for _ in chunk.len()..5 {
+                    r = r.push(Space::new().width(Length::FillPortion(1)));
+                }
+                grid = grid.push(r);
+            }
+            Some(
+                container(grid)
+                    .width(Length::Fill)
+                    .padding([10, 16])
+                    .clip(true)
+                    .style(move |_| container::Style {
+                        background: Some(Background::Color(pal.card_bg)),
+                        ..Default::default()
+                    })
+                    .into(),
+            )
+        } else {
+            None
+        };
 
         // Branded Sidebar
         let (hw_status, hw_badge_txt) = if self.state.is_demo {
@@ -490,7 +598,7 @@ impl SbxApp {
                 row![
                     icons::icon(icons::APP_ICON_SVG, 24.0, None),
                     text(self.state.model_title.to_ascii_uppercase())
-                        .size(13.0)
+                        .size(12.0)
                         .color(pal.text_primary),
                 ]
                 .spacing(8)
@@ -515,16 +623,18 @@ impl SbxApp {
         let sidebar = container(
             column![
                 brand_card,
+                nav_button(pal, icons::NAV_PLAYBACK_SVG, t.nav_playback, self.active_tab == NavTab::Playback, Message::SelectTab(NavTab::Playback)),
                 nav_button(pal, icons::NAV_SBX_SVG, t.nav_sbx, self.active_tab == NavTab::Sbx, Message::SelectTab(NavTab::Sbx)),
                 nav_button(pal, icons::NAV_EQ_SVG, t.nav_eq, self.active_tab == NavTab::Equalizer, Message::SelectTab(NavTab::Equalizer)),
-                nav_button(pal, icons::NAV_PLAYBACK_SVG, t.nav_playback, self.active_tab == NavTab::Playback, Message::SelectTab(NavTab::Playback)),
                 nav_button(pal, icons::NAV_RECORDING_SVG, t.nav_recording, self.active_tab == NavTab::Recording, Message::SelectTab(NavTab::Recording)),
                 nav_button(pal, icons::NAV_MIXER_SVG, t.nav_mixer, self.active_tab == NavTab::Mixer, Message::SelectTab(NavTab::Mixer)),
                 nav_button(pal, icons::NAV_ABOUT_SVG, t.nav_about, self.active_tab == NavTab::About, Message::SelectTab(NavTab::About)),
                 Space::new().height(Length::Fill),
-                text(&self.state.backend_label).size(11.0).color(pal.text_muted),
+                text(format!("v{}", crate::APP_VERSION))
+                    .size(11.0)
+                    .color(pal.text_muted),
             ]
-            .spacing(8),
+            .spacing(6),
         )
         .width(Length::Fixed(242.0))
         .height(Length::Fill)
@@ -560,7 +670,7 @@ impl SbxApp {
         let master_val_txt = text(format!("{pct}%"))
             .size(13.0)
             .color(if low_master_warn { pal.warn_fg } else { pal.value_fg })
-            .width(Length::Fixed(48.0));
+            .width(Length::Fixed(46.0));
 
         let master_val_widget: Element<'_, Message> = if low_master_warn {
             tooltip(
@@ -583,6 +693,12 @@ impl SbxApp {
             master_val_txt.into()
         };
 
+        let sound_icon = if !self.state.master_unmuted {
+            icons::icon(icons::SOUND_OFF_SVG, 16.0, Some(pal.warn_fg))
+        } else {
+            icons::icon(icons::SOUND_ON_SVG, 16.0, Some(pal.text_primary))
+        };
+
         let footer_bar = container(
             row![
                 chip_button(
@@ -599,17 +715,26 @@ impl SbxApp {
                     self.state.caps.has_output_select,
                     Message::ApplyOp(ControlOp::OutputTarget(1)),
                 ),
-                text(t.footer_direct_mode).size(12.5).color(pal.text_primary),
+                text(t.footer_direct_mode).size(12.5).color(if self.state.caps.has_direct_mode {
+                    pal.text_primary
+                } else {
+                    pal.text_muted
+                }),
                 styled_toggler(
                     pal,
                     self.state.direct_mode,
                     self.state.caps.has_direct_mode,
                     |on| Message::ApplyOp(ControlOp::DirectMode(on)),
                 ),
-                text(t.footer_master).size(12.5).color(pal.text_primary),
+                text(t.footer_master).size(12.5).color(if !self.state.master_unmuted {
+                    pal.warn_fg
+                } else {
+                    pal.text_primary
+                }),
                 styled_toggler(pal, self.state.master_unmuted, true, |on| {
                     Message::ApplyOp(ControlOp::MasterMute(on))
                 }),
+                sound_icon,
                 styled_slider(
                     pal,
                     0.0,
@@ -622,7 +747,7 @@ impl SbxApp {
                 master_val_widget,
                 chip_button(pal, t.footer_sync, false, true, Message::RefreshHardware),
             ]
-            .spacing(12)
+            .spacing(10)
             .align_y(Alignment::Center),
         )
         .width(Length::Fill)
@@ -654,7 +779,13 @@ impl SbxApp {
             })
         };
 
-        container(column![header_bar, hdivider(), body, hdivider(), footer_bar])
+        let mut root_col = column![header_bar, hdivider()];
+        if let Some(drawer) = picker_drawer {
+            root_col = root_col.push(drawer).push(hdivider());
+        }
+        root_col = root_col.push(body).push(hdivider()).push(footer_bar);
+
+        container(root_col)
             .width(Length::Fill)
             .height(Length::Fill)
             .style(move |_| container::Style {

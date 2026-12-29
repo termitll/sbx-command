@@ -80,50 +80,14 @@ impl fmt::Display for IndexOption {
     }
 }
 
-/// Localized item for the Theme preference dropdown.
-#[derive(Debug, Clone, Copy, Eq)]
-pub struct ThemeOption {
-    pub pref: ThemePreference,
-    pub label: &'static str,
-}
-
-impl PartialEq for ThemeOption {
-    fn eq(&self, other: &Self) -> bool {
-        self.pref == other.pref
-    }
-}
-
-impl fmt::Display for ThemeOption {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.label)
-    }
-}
-
-/// Localized item for the Language preference dropdown.
-#[derive(Debug, Clone, Eq)]
-pub struct LangOption {
-    pub pref: LangPreference,
-    pub label: String,
-}
-
-impl PartialEq for LangOption {
-    fn eq(&self, other: &Self) -> bool {
-        self.pref == other.pref
-    }
-}
-
-impl fmt::Display for LangOption {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.label)
-    }
-}
-
 /// Root application messages shared across sidebar, header, footer, and all 6 tabs.
 #[derive(Debug, Clone)]
 pub enum Message {
     SelectTab(NavTab),
-    SelectTheme(ThemeOption),
-    SelectLang(LangOption),
+    ToggleThemePicker,
+    SelectTheme(ThemePreference),
+    ToggleLangPicker,
+    SelectLang(LangPreference),
     SystemThemeChanged(iced::theme::Mode),
     ApplyOp(ControlOp),
     ApplyProfile(usize),
@@ -524,10 +488,20 @@ pub fn styled_toggler<'a>(
     enabled: bool,
     on_toggle: impl Fn(bool) -> Message + 'a,
 ) -> Element<'a, Message> {
+    styled_toggler_sized(pal, value, enabled, 20.0, on_toggle)
+}
+
+pub fn styled_toggler_sized<'a>(
+    pal: Palette,
+    value: bool,
+    enabled: bool,
+    size: f32,
+    on_toggle: impl Fn(bool) -> Message + 'a,
+) -> Element<'a, Message> {
     let cb = enabled.then_some(on_toggle);
     toggler(value)
         .on_toggle_maybe(cb)
-        .size(20.0)
+        .size(size)
         .style(move |_, status| {
             let (is_on, disabled) = match status {
                 toggler::Status::Active { is_toggled } | toggler::Status::Hovered { is_toggled } => {
@@ -799,4 +773,32 @@ pub fn fx_slider_card<'a>(
 
     let bar = styled_slider(pal, min, max, value as f64, enabled, on_slide, None);
     card(pal, false, iced::widget::column![header_row, bar].spacing(10))
+}
+
+pub fn link_button<'a>(
+    pal: Palette,
+    label: impl Into<String>,
+    on_press: Message,
+) -> Element<'a, Message> {
+    button(text(label.into()).size(12.5))
+        .padding([2, 0])
+        .on_press(on_press)
+        .style(move |_, status| {
+            let fg = if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+                pal.text_primary
+            } else {
+                pal.badge_info_fg
+            };
+            button::Style {
+                background: None,
+                text_color: fg,
+                border: Border {
+                    color: Color::TRANSPARENT,
+                    width: 0.0,
+                    radius: border::Radius::from(4.0),
+                },
+                ..Default::default()
+            }
+        })
+        .into()
 }
