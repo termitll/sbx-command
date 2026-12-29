@@ -12,7 +12,7 @@
 
 <br/>
 
-<img src="docs/screenshot.jpg" alt="Unified pure-Rust iced UI (sbx-command) showing Sound Blaster AE-7 SBX Acoustic Engine" width="860" />
+<img src="docs/screenshot.png" alt="Unified pure-Rust iced UI (sbx-command) showing Sound Blaster AE-7 Playback view" width="860" />
 <br/>
 <sub><b>Unified DE-Agnostic Pure-Rust UI (<code>sbx-command</code> on <code>iced</code> + <code>tiny-skia</code>)</b></sub>
 
@@ -141,7 +141,7 @@ cargo build --manifest-path app/Cargo.toml --locked --release
 ## Repository Structure
 - `app/` — Pure Rust workspace crate (`sbx_core` library, `iced` GUI, ALSA backend, diagnostics, redacted log collector, AppImage `AppRun` handler, and CLI tools `diagnose` / `fix-sound` / `extract-ae9` / `install-dkms`) & unit tests
 - `xtask/` — Zero-dependency pure Rust build, staging (`stage`), AppImage `bundle-libs`, `.deb`/`.rpm`/`.pkg.tar.zst`/`AppImage` builder, SHA-256 generator, and Docker orchestrator
-- `docs/` — UI screenshot (`docs/screenshot.jpg`)
+- `docs/` — UI screenshot (`docs/screenshot.png`)
 - `kernel/patches/` — `0001-ca0132-ae7-sbc-controls.patch` for `ca0132.c` / `patch_ca0132.c`
 - `kernel/dkms/` — DKMS build files (`Kbuild`, `Makefile`, `dkms.conf`; invoked by `sbx-install-dkms`)
 - `configs/` — WirePlumber (`51-ae7.conf`, `52-ae9-no-capture.conf`) and optional `modprobe.d` rules
